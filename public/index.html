@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- AGFI Estimator · v9 · Dec 4 2026 -->
+<!-- AGFI Estimator · v10 · Dec 4 2026 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -70,7 +70,7 @@ nav a.on{box-shadow:inset 3px 0 0 var(--green)}
 <script>
 'use strict';
 document.documentElement.dataset.theme = localStorage.getItem('est-theme') || 'slate';
-const VERSION = 'v9 · Dec 4';
+const VERSION = 'v10 · Dec 4';
 const UNITS = ['SF','LF','SY','EA','SQ','HR','GAL','CY','LS'];
 const QTY_FROM = {manual:'Typed in', floor:'Floor SF', ceiling:'Ceiling SF', walls:'Wall SF', perim:'Perimeter LF', floorSY:'Floor SY'};
 const CATS = ['Demo','Framing','Drywall','Paint','Flooring','Tile','Trim/Doors','Cabinets/Counters','Plumbing','Electrical','Roofing','Windows/Shutters','Insulation','Concrete','Exterior','Mold/Water','Misc'];
@@ -947,7 +947,7 @@ function skuGroups() {
 function pgSkus() {
   const sort = S._skuSort || 'n', qf = norm(S._skuQ || ''), dept = S._skuDept || '';
   const all = skuGroups(), depts = [...new Set(all.map(x => x.dept).filter(Boolean))].sort();
-  const list = all.filter(x => (!qf || norm(x.desc + ' ' + x.sku).includes(qf)) && (!dept || x.dept === dept))
+  const list = window._skuList = all.filter(x => (!qf || norm(x.desc + ' ' + x.sku).includes(qf)) && (!dept || x.dept === dept))
     .sort((a, b) => sort === 'spent' ? b.spent - a.spent : sort === 'last' ? String(b.last).localeCompare(String(a.last)) : b.n - a.n || b.spent - a.spent);
   $('#page').innerHTML = `<div class="row" style="justify-content:space-between"><h1 style="margin:0">Match items in bulk</h1><a href="#/receipts"><button class="ghost">← Receipts</button></a></div>
   <p class="mute small">Every unmatched receipt line, grouped by SKU. Tick the materials you bid with and press <b>Create items</b> — each becomes a price-list item and every past purchase of it is linked, so its price history fills in at once. Untick tools, cleaning supplies and one-offs, or press Skip.</p>
@@ -956,16 +956,16 @@ function pgSkus() {
    <select onchange="S._skuSort=this.value;pgSkus()">${[['n', 'Most often bought'], ['spent', 'Most spent'], ['last', 'Most recent']].map(([k, v]) => `<option value="${k}" ${k === sort ? 'selected' : ''}>${v}</option>`).join('')}</select>
    <button class="ghost sm" onclick="document.querySelectorAll('.skuck').forEach(c=>c.checked=+c.dataset.n>=2)">Tick everything bought 2+ times</button>
    <button class="ghost sm" onclick="document.querySelectorAll('.skuck').forEach(c=>c.checked=false)">Untick all</button></div>
-  <div class="row" style="margin-bottom:10px"><button onclick="bulkCreate()">Create items for ticked</button><button class="ghost" onclick="bulkSkip()">Skip ticked (not bid materials)</button>
-   <span class="mute small">${all.length} unmatched SKUs · showing ${Math.min(list.length, 300)}</span></div>
+  <div class="row" style="margin-bottom:10px"><button onclick="bulkCreate(window._skuList)">Create items for ALL ${list.length}${qf || dept ? ' shown' : ''}</button><button class="ghost" onclick="bulkCreate()">Create items for ticked</button><button class="ghost" onclick="bulkSkip()">Skip ticked (not bid materials)</button>
+   <span class="mute small">${all.length} unmatched products · ${list.length > 300 ? 'showing the first 300 of ' + list.length + ' (the ALL button includes every one)' : 'showing ' + list.length}</span></div>
   <div class="card" style="padding:0"><table><tr><th></th><th>Description</th><th>Dept</th><th class="r">Times</th><th class="r">Qty</th><th class="r">Spent</th><th class="r">Last paid</th><th>Last</th><th>Bid unit (guess)</th></tr>
   ${list.slice(0, 300).map(x => { const u = hdUnit(x.desc, x.cls); return `<tr><td><input type="checkbox" class="skuck" data-k="${h(x.k)}" data-n="${x.n}"></td><td>${h(x.desc)}<div class="small mute">${h(x.sku)}</div></td><td class="small mute">${h(x.dept)}</td>
    <td class="r">${x.n}</td><td class="r">${q2(x.qty)}</td><td class="r">${money0(x.spent)}</td><td class="r">${money(x.lastPrice)}</td><td class="small">${h(x.last)}</td>
    <td class="small">${u.guessed ? `<span class="pill b">${u.perBuyUnit} SF / ${h(u.buyUnit)}</span>` : 'EA'}</td></tr>`; }).join('') || '<tr><td colspan="9" class="mute">Nothing left to match. 🎉</td></tr>'}</table></div>`;
 }
 function tickedGroups() { const ks = new Set([...document.querySelectorAll('.skuck:checked')].map(c => c.dataset.k)); return skuGroups().filter(x => ks.has(x.k)); }
-function bulkCreate() {
-  const gs = tickedGroups(); if (!gs.length) return alert('Tick some rows first.');
+function bulkCreate(allList) {
+  const gs = allList ? allList.slice() : tickedGroups(); if (!gs.length) return alert(allList ? 'Nothing left to create.' : 'Tick some rows first.');
   if (!confirm(`Create ${gs.length} price-list item(s) and link ${gs.reduce((s, x) => s + x.n, 0)} past purchases to them?`)) return;
   gs.forEach(x => { const u = hdUnit(x.desc, x.cls), it = newItem({ name: x.desc.slice(0, 90), sku: x.sku, cat: hdCat(x.dept, x.cls, x.desc), unit: u.unit, buyUnit: u.buyUnit, perBuyUnit: u.perBuyUnit, unitGuessed: u.guessed });
     S.matchMemory[x.sku ? 'sku:' + norm(x.sku) : 'd:' + norm(x.desc)] = it.id;
