@@ -14,6 +14,14 @@
 const HEADERS = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: HEADERS });
 
+function plainError(status, txt) {
+  if (/credit balance is too low/i.test(txt)) return 'Your Anthropic API account is out of credits. Add credits at console.anthropic.com → Plans & Billing, then try again.';
+  if (status === 401 || /invalid x-api-key|authentication/i.test(txt)) return 'The ANTHROPIC_API_KEY on Netlify is wrong or was deleted. Make a new key and update it in Netlify.';
+  if (status === 429 || /rate limit/i.test(txt)) return 'Too many checks at once — wait a minute and try again.';
+  if (status === 529 || /overloaded/i.test(txt)) return 'Anthropic is busy right now — try again in a minute.';
+  if (/web search is not enabled|web_search.*not enabled/i.test(txt)) return 'Web search is turned off for your API account. Turn it on at console.anthropic.com → Settings → Privacy.';
+  return null;
+}
 async function callClaude(body) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -21,7 +29,7 @@ async function callClaude(body) {
     body: JSON.stringify(body)
   });
   const txt = await r.text();
-  if (!r.ok) throw Object.assign(new Error('Anthropic API ' + r.status + ': ' + txt.slice(0, 300)), { status: r.status });
+  if (!r.ok) { const plain = plainError(r.status, txt); throw Object.assign(new Error(plain || ('Anthropic API ' + r.status + ': ' + txt.slice(0, 300))), { status: r.status, plain: !!plain }); }
   return JSON.parse(txt);
 }
 function lastJson(d) {
@@ -93,34 +101,45 @@ Check, in this order:
 1. Home Depot (homedepot.com) — the same product if possible.
 2. Lowe's (lowes.com) — the same or the closest equivalent (same size, grade and type).
 3. One or two local or trade suppliers that serve Pasco/Hernando County (for example 84 Lumber, a local lumber yard, Sherwin-Williams for paint, Ferguson or Hughes for plumbing, City Electric Supply or Graybar for electrical, Floor & Decor for flooring/tile) — only where that kind of store sells this item.
-Use the price per ${per}, before tax, as shown on the store's page. Skip sale prices that need a coupon or a membership, and skip bulk/pallet pricing.
-If you cannot see a real current price for a store, leave that store out. NEVER estimate or guess a price.
+RULES — a wrong price is worse than no price:
+- OPEN each product page with the fetch tool and read the price on that page. Do not take prices from search-result snippets, ads, price-comparison sites or other stores' pages.
+- The price must be for ONE ${per}, before tax — not a pallet, a multi-pack or a "per bag when you buy 48" price, and not a coupon/membership/sale-with-conditions price.
+- "same" means the same brand, product line and size. A different brand or formula is "equivalent" — say what differs in "note".
+- Lowe's and some other stores hide the price until a store is chosen ("Get Pricing & Availability"). If the page you opened does not show a price, LEAVE THAT STORE OUT. Never fill a price in from memory or from another listing.
+- For each store, copy the exact price text you saw on the page (e.g. "$10.97") into "evidence".
 Reply at the end with ONLY one JSON object:
 {"per": "${per}", "found": true/false,
  "stores": [{"store": "Home Depot" | "Lowe's" | store name, "product": exact product name you priced, "price": number, "url": "link to the product page",
-             "match": "same" | "equivalent", "note": "e.g. in stock at Port Richey, online only, price varies by store" }],
+             "match": "same" | "equivalent", "evidence": "exact price text seen on that page", "note": "what differs, or e.g. in stock at Port Richey / online only" }],
  "low": lowest price in stores or null, "high": highest price in stores or null,
  "basis": one short sentence on how reliable this is}`;
       const loc = { type: 'approximate', city: 'Hudson', region: 'Florida', country: 'US', timezone: 'America/New_York' };
-      const tryTools = [{ type: 'web_search_20260209', name: 'web_search', max_uses: 6, user_location: loc },
-                        { type: 'web_search_20250305', name: 'web_search', max_uses: 6, user_location: loc }];
+      // search + fetch (so the price is read off the real product page); older versions as a fallback
+      const tryTools = [[{ type: 'web_search_20260209', name: 'web_search', max_uses: 5, user_location: loc }, { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 5 }],
+                        [{ type: 'web_search_20250305', name: 'web_search', max_uses: 5, user_location: loc }, { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 5 }],
+                        [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6, user_location: loc }]];
       let d = null, lastErr = null;
-      for (const tool of tryTools) {
+      for (const tools of tryTools) {
         try {
           let messages = [{ role: 'user', content: prompt }];
-          d = await callClaude({ model: process.env.PRICE_MODEL || 'claude-sonnet-5-5', max_tokens: 4000, messages, tools: [tool] });
-          // long searches can pause; continue them (up to 3 times)
-          for (let i = 0; i < 3 && d.stop_reason === 'pause_turn'; i++) {
+          d = await callClaude({ model: process.env.PRICE_MODEL || 'claude-sonnet-5-5', max_tokens: 5000, messages, tools });
+          // long searches can pause; continue them (up to 4 times)
+          for (let i = 0; i < 4 && d.stop_reason === 'pause_turn'; i++) {
             messages = [...messages, { role: 'assistant', content: d.content }];
-            d = await callClaude({ model: process.env.PRICE_MODEL || 'claude-sonnet-5-5', max_tokens: 4000, messages, tools: [tool] });
+            d = await callClaude({ model: process.env.PRICE_MODEL || 'claude-sonnet-5-5', max_tokens: 5000, messages, tools });
           }
           break;
-        } catch (e) { lastErr = e; d = null; if (e.status !== 400) break; }   // 400 = this tool version isn't available → try the next
+        } catch (e) { lastErr = e; d = null; if (e.status !== 400 || e.plain) break; }   // only an unknown-tool 400 tries the next version
       }
-      if (!d) return json({ error: 'Web price search failed: ' + (lastErr && lastErr.message) + ' — web search must be turned on for your API key (console.anthropic.com → Settings → Privacy / Web search).' }, 502);
+      if (!d) return json({ error: (lastErr && lastErr.plain) ? lastErr.message : 'Web price search failed: ' + (lastErr && lastErr.message) }, 502);
       const out = lastJson(d);
       if (!out) return json({ error: 'No usable price result came back — try again.' }, 422);
-      out.stores = (Array.isArray(out.stores) ? out.stores : []).filter(x => x && Number(x.price) > 0 && /^https?:\/\//.test(String(x.url || '')));
+      // keep a store only if it has a real link AND the quoted page text contains that price
+      const shows = (ev, p) => { const t = String(ev || '').replace(/,/g, ''); return t.includes(Number(p).toFixed(2)) || (Number.isInteger(+p) && t.includes('$' + p)); };
+      out.dropped = [];
+      out.stores = (Array.isArray(out.stores) ? out.stores : []).filter(x => {
+        const ok = x && Number(x.price) > 0 && /^https?:\/\//.test(String(x.url || '')) && shows(x.evidence, x.price);
+        if (!ok && x && x.store) out.dropped.push(x.store); return ok; });
       const prices = out.stores.map(x => Number(x.price));
       out.low = prices.length ? Math.min(...prices) : null; out.high = prices.length ? Math.max(...prices) : null;
       out.found = prices.length > 0;

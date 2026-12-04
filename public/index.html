@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- AGFI Estimator · v15 · Dec 4 2026 -->
+<!-- AGFI Estimator · v16 · Dec 4 2026 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -70,7 +70,7 @@ nav a.on{box-shadow:inset 3px 0 0 var(--green)}
 <script>
 'use strict';
 document.documentElement.dataset.theme = localStorage.getItem('est-theme') || 'slate';
-const VERSION = 'v15 · Dec 4';
+const VERSION = 'v16 · Dec 4';
 const UNITS = ['SF','LF','SY','EA','SQ','HR','GAL','CY','LS'];
 const QTY_FROM = {manual:'Typed in', floor:'Floor SF', ceiling:'Ceiling SF', walls:'Wall SF', perim:'Perimeter LF', floorSY:'Floor SY'};
 const CATS = ['Demo','Framing','Drywall','Paint','Flooring','Tile','Trim/Doors','Cabinets/Counters','Plumbing','Electrical','Roofing','Windows/Shutters','Insulation','Concrete','Exterior','Mold/Water','Misc'];
@@ -828,11 +828,22 @@ function marketCell(i, p) {
   if (!a) return btn;
   const st = (a.stores || []).slice().sort((x, y) => num(x.price) - num(y.price));
   if (!st.length) return `<span class="small mute">No prices found ${h(a.checkedAt || '')}</span> ${btn}`;
-  const low = st[0], lowU = num(low.price) / perU, cheaper = p.cost != null && lowU < p.cost * 0.9;
+  const same = st.filter(x => x.match !== 'equivalent'), low = same[0] || st[0], lowU = num(low.price) / perU, cheaper = !!same.length && p.cost != null && lowU < p.cost * 0.9;
   const short = n => /home depot/i.test(n) ? 'HD' : /lowe/i.test(n) ? "Lowe's" : n;
   return `<div class="small">${st.slice(0, 3).map(x => `<a href="${h(x.url)}" target="_blank" rel="noopener" title="${h(x.product || '')}${x.note ? ' — ' + h(x.note) : ''}">${h(short(x.store))} ${money(num(x.price) / perU)}</a>${x.match === 'equivalent' ? '<span class="mute">*</span>' : ''}`).join(' · ')}</div>
    <div class="small mute">${h(a.checkedAt || '')} ${cheaper ? `<span class="pill a">${h(short(low.store))} ${Math.round((1 - lowU / p.cost) * 100)}% cheaper</span>` : ''} ${btn}</div>`;
 }
+
+function mkWrong(id, url) { const i = item(id); if (!i || !i.ai) return; const x = (i.ai.stores || []).find(s => s.url === url); if (!x) return;
+  const right = prompt(`Remove ${x.store}'s ${money(num(x.price))} from this item.\n\nIf you know the right ${x.store} price per ${i.ai.per || i.buyUnit || i.unit}, type it and it will be saved as a supplier quote (leave blank to just remove it):`, '');
+  if (right === null) return;
+  i.ai.stores = i.ai.stores.filter(s => s !== x); (i.ai.wrong = i.ai.wrong || []).push({ store: x.store, price: x.price, url: x.url, date: today() });
+  if (num(right) > 0) (i.quotes = i.quotes || []).push({ id: uid('q'), supplier: x.store, price: num(right), date: today(), note: 'corrected market price' });
+  save(); render(); toast(num(right) > 0 ? `Removed — saved ${x.store} ${money(num(right))} as a quote.` : 'Removed.');
+}
+function mkQuote(id, url) { const i = item(id), x = i && i.ai && (i.ai.stores || []).find(s => s.url === url); if (!x) return;
+  (i.quotes = i.quotes || []).push({ id: uid('q'), supplier: x.store, price: num(x.price), date: i.ai.checkedAt || today(), note: (x.match === 'equivalent' ? 'similar product — ' : '') + 'from market check' });
+  save(); render(); toast(`Saved ${x.store} ${money(num(x.price))} as a supplier quote.`); }
 async function checkMarket(id, quiet) {
   const i = item(id); if (!i || mkBusy.has(id)) return false; mkBusy.add(id); if (!quiet) render();
   try { const d = await api('/api/est-ai', { method: 'POST', body: JSON.stringify({ mode: 'price', name: i.name, sku: i.sku, unit: i.unit, buyUnit: i.buyUnit, perBuyUnit: i.perBuyUnit, category: i.cat, region: S.settings.region }) });
@@ -906,9 +917,11 @@ function pgItem(id) {
    <table style="margin-top:8px">${p.qs.map(q => `<tr><td>${h(q.date)}</td><td>${h(q.supplier)}</td><td class="r">${money(num(q.price))}</td><td class="r mute">${money(q.cost)}/${h(i.unit)}</td><td class="small">${h(q.note)}</td><td><button class="sm danger" onclick="delQuote('${i.id}','${q.id}')">✕</button></td></tr>`).join('') || '<tr><td class="mute small">No quotes yet.</td></tr>'}</table></div>
   <div class="card"><h2 style="margin-top:0">Market prices <span class="pill a">verify</span></h2>
    ${mkBusy.has(i.id) ? '<p class="mute">Searching Home Depot, Lowe\'s and local stores… (20–40 s)</p>' : i.ai ? `
-   ${(i.ai.stores || []).length ? `<table><tr><th>Store</th><th>Product priced</th><th class="r">Per ${h(i.ai.per || i.buyUnit || i.unit)}</th><th class="r">Per ${h(i.unit)}</th></tr>
-     ${(i.ai.stores || []).slice().sort((x, y) => num(x.price) - num(y.price)).map(x => `<tr><td>${h(x.store)}${x.match === 'equivalent' ? ' <span class="pill">similar</span>' : ''}</td><td class="small"><a href="${h(x.url)}" target="_blank" rel="noopener">${h(x.product || 'open')}</a>${x.note ? `<div class="mute">${h(x.note)}</div>` : ''}</td><td class="r">${money(num(x.price))}</td><td class="r">${money(num(x.price) / (num(i.perBuyUnit) || 1))}</td></tr>`).join('')}</table>`
+   ${(i.ai.stores || []).length ? `<table><tr><th>Store</th><th>Product priced</th><th class="r">Per ${h(i.ai.per || i.buyUnit || i.unit)}</th><th class="r">Per ${h(i.unit)}</th><th></th></tr>
+     ${(i.ai.stores || []).slice().sort((x, y) => num(x.price) - num(y.price)).map(x => `<tr><td>${h(x.store)}${x.match === 'equivalent' ? ' <span class="pill">similar</span>' : ''}</td><td class="small"><a href="${h(x.url)}" target="_blank" rel="noopener">${h(x.product || 'open')}</a>${x.note ? `<div class="mute">${h(x.note)}</div>` : ''}</td><td class="r">${money(num(x.price))}${x.evidence ? `<div class="small mute" title="Text read on the store's page">"${h(String(x.evidence).slice(0, 40))}"</div>` : ''}</td><td class="r">${money(num(x.price) / (num(i.perBuyUnit) || 1))}</td>
+       <td class="r" style="white-space:nowrap"><button class="sm ghost" title="Save this as a supplier quote (bids can use it)" onclick="mkQuote('${i.id}',${JSON.stringify(x.url).replace(/"/g, '&quot;')})">Use</button><button class="sm danger" title="This price is wrong — remove it" onclick="mkWrong('${i.id}',${JSON.stringify(x.url).replace(/"/g, '&quot;')})">Wrong</button></td></tr>`).join('')}</table>`
      : '<p><b>No current prices found.</b></p>'}
+   ${(i.ai.dropped || []).length ? `<p class="small mute">Left out (no price visible on the store's page): ${h(i.ai.dropped.join(', '))}.</p>` : ''}
    <p class="small mute">Checked ${h(i.ai.checkedAt || '')}. ${h(i.ai.basis || '')} Your cost: <b>${p.cost != null ? money(p.cost) + '/' + h(i.unit) : 'none yet'}</b>.</p>` : '<p class="mute small">Not checked yet.</p>'}
    <button class="sm" onclick="checkMarket('${i.id}')" ${mkBusy.has(i.id) ? 'disabled' : ''}>${i.ai ? 'Check again' : 'Check Home Depot, Lowe\'s & local'}</button>
    <p class="small mute">Searched on the web for stores near ${h(S.settings.region)}. Store prices change and differ by location, and "similar" means not the exact same product — open the link before trusting a number.</p></div></div>
