@@ -1,14 +1,17 @@
 <!DOCTYPE html>
-<!-- AGFI Estimator · v7 · Dec 4 2026 -->
+<!-- AGFI Estimator · v8 · Dec 4 2026 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AGFI Estimator</title>
 <style>
-:root{--bg:#0f1411;--panel:#161d18;--panel2:#1c251f;--line:#2a3a2f;--text:#e8efe9;--mute:#9fb3a5;--green:#5fbf7f;--green2:#3f9a5e;--amber:#e0b04a;--red:#e06a5f;--blue:#6fa8dc}
+:root,[data-theme=slate]{--bg:#121820;--panel:#1a222d;--panel2:#232d3a;--line:#344352;--text:#eef3f8;--mute:#b0bdca;--green:#4fc9bb;--green2:#2b9d90;--btn:#ffffff;--input:#0d131a;--amber:#f2bd5c;--red:#f3837a;--blue:#86bcf0;--warnline:#8a6a2a}
+[data-theme=charcoal]{--bg:#141416;--panel:#1d1d21;--panel2:#27272c;--line:#3c3c44;--text:#f2f0ea;--mute:#bdb8ad;--green:#eeb04e;--green2:#d4922c;--btn:#1b1205;--input:#0f0f11;--amber:#ffd27a;--red:#f3837a;--blue:#8fc1ef;--warnline:#8a6a2a}
+[data-theme=navy]{--bg:#0f1526;--panel:#161e33;--panel2:#1f2942;--line:#33405f;--text:#eef1fa;--mute:#b3bcd6;--green:#7fa7ff;--green2:#4d7bf0;--btn:#ffffff;--input:#0b1020;--amber:#f2c063;--red:#f58b82;--blue:#9ec2ff;--warnline:#8a6a2a}
+[data-theme=green]{--bg:#0f1411;--panel:#161d18;--panel2:#1c251f;--line:#2a3a2f;--text:#e8efe9;--mute:#9fb3a5;--green:#5fbf7f;--green2:#3f9a5e;--btn:#ffffff;--input:#0c110e;--amber:#e0b04a;--red:#e06a5f;--blue:#6fa8dc;--warnline:#7a6024}
 *{box-sizing:border-box}
-body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
 a{color:var(--green)}
 .app{display:flex;min-height:100vh}
 nav{width:200px;background:var(--panel);border-right:1px solid var(--line);padding:16px 10px;flex-shrink:0}
@@ -21,12 +24,12 @@ h1{font-size:22px;margin:0 0 14px}
 h2{font-size:17px;margin:22px 0 10px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px;overflow-x:auto}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
-.row>label{display:flex;flex-direction:column;font-size:12px;color:var(--mute);gap:3px}
-input,select,textarea{background:#0c110e;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 9px;font:inherit}
+.row>label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
+input,select,textarea{background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 9px;font:inherit}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);border-color:var(--green2)}
 input.n{width:90px;text-align:right}input.s{width:70px;text-align:right}
 textarea{width:100%;min-height:60px}
-button{background:var(--green2);color:#fff;border:0;border-radius:8px;padding:8px 13px;font:inherit;cursor:pointer}
+button{background:var(--green2);color:var(--btn);font-weight:600;border:0;border-radius:8px;padding:8px 13px;font:inherit;cursor:pointer}
 button:hover{background:var(--green)}
 button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
 button.ghost:hover{border-color:var(--green);color:var(--green)}
@@ -35,12 +38,12 @@ button.sm{padding:4px 9px;font-size:13px}
 button:disabled{opacity:.5;cursor:wait}
 table{width:100%;border-collapse:collapse}
 th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
-th{font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+th{font-size:12.5px;color:var(--mute);font-weight:700;text-transform:uppercase;letter-spacing:.03em}
 td.r,th.r{text-align:right}
 tr.click{cursor:pointer}tr.click:hover td{background:var(--panel2)}
-.mute{color:var(--mute)}.small{font-size:12px}
+.mute{color:var(--mute)}.small{font-size:13px}
 .pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;border:1px solid var(--line)}
-.pill.g{color:var(--green);border-color:var(--green2)}.pill.a{color:var(--amber);border-color:#7a6024}.pill.r{color:var(--red);border-color:#6a312c}.pill.b{color:var(--blue);border-color:#35587a}
+.pill.g{color:var(--green);border-color:var(--green2)}.pill.a{color:var(--amber);border-color:var(--warnline)}.pill.r{color:var(--red);border-color:#6a312c}.pill.b{color:var(--blue);border-color:#35587a}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
 .kpi{background:var(--panel2);border-radius:10px;padding:10px 12px}.kpi .l{font-size:12px;color:var(--mute)}.kpi .v{font-size:20px;font-weight:700}
 .bar{position:sticky;top:0;z-index:5;padding:9px 14px;border-radius:8px;margin-bottom:12px;display:none}
@@ -57,6 +60,8 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--panel2)}
 .prop .sec{background:#eef5f0;font-weight:700}
 .prop .tot td{font-size:17px;font-weight:700;border-top:2px solid #1d5e36}
 @media print{nav,.noprint,.bar{display:none!important}body{background:#fff}main{padding:0;max-width:none}.prop{border-radius:0;padding:0}}
+input::placeholder,textarea::placeholder{color:var(--mute);opacity:.75}
+nav a.on{box-shadow:inset 3px 0 0 var(--green)}
 </style>
 </head>
 <body>
@@ -64,7 +69,8 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--panel2)}
 <div class="toast" id="toast"></div>
 <script>
 'use strict';
-const VERSION = 'v7 · Dec 4';
+document.documentElement.dataset.theme = localStorage.getItem('est-theme') || 'slate';
+const VERSION = 'v8 · Dec 4';
 const UNITS = ['SF','LF','SY','EA','SQ','HR','GAL','CY','LS'];
 const QTY_FROM = {manual:'Typed in', floor:'Floor SF', ceiling:'Ceiling SF', walls:'Wall SF', perim:'Perimeter LF', floorSY:'Floor SY'};
 const CATS = ['Demo','Framing','Drywall','Paint','Flooring','Tile','Trim/Doors','Cabinets/Counters','Plumbing','Electrical','Roofing','Windows/Shutters','Insulation','Concrete','Exterior','Mold/Water','Misc'];
@@ -288,7 +294,7 @@ function render() {
     <a href="#/settings" class="${navOn === 'settings' ? 'on' : ''}">Settings</a></nav>
     <main>${keepBar}<div id="page"></div></main></div>`;
   (pages[r.page] || pgBids)(r.id);
-  if (!num(S.settings.wage) && r.page !== 'settings' && r.page !== 'proposal') $('#page').insertAdjacentHTML('afterbegin', '<div class="card" style="border-color:#7a6024">⚠ Crew wage is not set, so labor on every bid is $0. <a href="#/settings">Set it in Settings</a>.</div>');
+  if (!num(S.settings.wage) && r.page !== 'settings' && r.page !== 'proposal') $('#page').insertAdjacentHTML('afterbegin', '<div class="card" style="border-color:var(--warnline)">⚠ Crew wage is not set, so labor on every bid is $0. <a href="#/settings">Set it in Settings</a>.</div>');
 }
 function modal(html) { const d = document.createElement('div'); d.className = 'modalbg'; d.innerHTML = `<div class="modal">${html}</div>`; d.onclick = e => { if (e.target === d) d.remove(); }; document.body.appendChild(d); return d; }
 function closeModal() { document.querySelectorAll('.modalbg').forEach(m => m.remove()); }
@@ -426,7 +432,7 @@ async function leadPicker(bidId) {
   m.querySelector('.modal').style.maxWidth = '760px';
   m.querySelector('.modal').innerHTML = `<h2 style="margin-top:0">${bidId ? 'Link this bid to a lead' : 'New bid — who is it for?'}</h2>
    <p class="small mute">Every bid belongs to a lead in the AGFI Portal. Pick the customer, or add them as a new lead (it shows up in the portal right away).</p>
-   ${leadsErr ? `<div class="card" style="border-color:#7a6024"><b>Can't reach the portal:</b> ${h(leadsErr)}</div>` : `
+   ${leadsErr ? `<div class="card" style="border-color:var(--warnline)"><b>Can't reach the portal:</b> ${h(leadsErr)}</div>` : `
    <input placeholder="Search name, phone, email…" value="${h(window._lq || '')}" onchange="window._lq=this.value;leadPicker(${bidId ? `'${bidId}'` : ''})" style="width:100%;margin-bottom:8px">
    <div style="max-height:260px;overflow:auto"><table>${list.map(l => `<tr class="click" onclick="useLead('${h(l.id)}',${bidId ? `'${bidId}'` : 'null'})"><td><b>${h(l.customer)}</b><div class="small mute">${h(l.contact)} ${h(l.address)}</div></td>
      <td class="small">${h(l.jobType)}<div class="mute">${h(l.county)}</div></td><td>${statusPillL(l.status)}</td><td class="small mute">${h(l.dateReceived)}${taken.has(l.id) ? '<div style="color:var(--amber)">has a bid</div>' : ''}</td></tr>`).join('') || '<tr><td class="mute small">No leads match.</td></tr>'}</table></div>
@@ -566,7 +572,7 @@ function pgBid(id) {
   const T = calcBid(b), st = S.settings;
   $('#page').innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:10px"><div><h1 style="margin:0">${h(b.customer || 'New bid')} ${statusPill(b.status)}</h1><div class="small mute">Created ${h(when(b.createdAt) || b.date)}${b.createdBy ? ' by ' + h(b.createdBy) : ''}</div>${driveBadge(b)}${leadBadge(b)}</div>
   <div class="row"><a href="#/proposal/${b.id}"><button>Proposal / print</button></a><button class="ghost" onclick="dupBid('${b.id}')">Copy</button><button class="danger" onclick="delBid('${b.id}')">Delete</button></div></div>
-  ${T.unpriced || T.stale ? `<div class="card" style="border-color:#7a6024">${T.unpriced ? `⚠ ${T.unpriced} line(s) have no material price — they're counted at $0. ` : ''}${T.stale ? `${T.stale} line(s) use a price older than ${st.staleDays} days — get a fresh quote before sending.` : ''}</div>` : ''}
+  ${T.unpriced || T.stale ? `<div class="card" style="border-color:var(--warnline)">${T.unpriced ? `⚠ ${T.unpriced} line(s) have no material price — they're counted at $0. ` : ''}${T.stale ? `${T.stale} line(s) use a price older than ${st.staleDays} days — get a fresh quote before sending.` : ''}</div>` : ''}
   <div class="kpis"><div class="kpi"><div class="l">Price to customer${T.finalOverride ? ' (typed in)' : ''}</div><div class="v">${money0(T.price)}</div>${T.finalOverride ? `<div class="small mute">calculated ${money0(T.calcPrice)}</div>` : ''}</div>
   <div class="kpi"><div class="l">Your total cost</div><div class="v">${money0(T.cost)}</div></div>
   <div class="kpi"><div class="l">Profit · margin</div><div class="v">${money0(T.profit)} · ${pct(T.margin)}</div><div class="small mute">markup on cost ${pct(T.markup)}</div></div>
@@ -800,7 +806,7 @@ function autoMatch(r) { (r.lines || []).forEach(l => { if (!l.itemId) { const id
 async function loadPortal() {
   $('#portal').innerHTML = '<div class="card mute">Loading the 2027 portal\'s receipts…</div>';
   try { const d = await api('/api/portal-link/receipts'); portalRows = d.rows || []; portalRows._lists = d.lists; portalRows._keys = d.topKeys; renderPortal(); }
-  catch (e) { $('#portal').innerHTML = `<div class="card" style="border-color:#7a6024"><b>Can't read the 2027 portal receipts yet.</b><p class="small">${h(e.message)}</p><p class="small mute">Setup is in Settings → "Link to AGFI Portal leads".</p></div>`; }
+  catch (e) { $('#portal').innerHTML = `<div class="card" style="border-color:var(--warnline)"><b>Can't read the 2027 portal receipts yet.</b><p class="small">${h(e.message)}</p><p class="small mute">Setup is in Settings → "Link to AGFI Portal leads".</p></div>`; }
 }
 function renderPortal() {
   const rows = portalRows || [], el = $('#portal'); if (!el) return;
@@ -989,7 +995,8 @@ function pgSettings() {
    <p class="small mute">Each bid gets its own folder in <b>My Drive → AGFI Estimator → Bids</b>, named "date – customer – address". Inside is a Google Doc with everything on the bid (customer, notes, scope, every line, costs and totals) plus a data file. They update by themselves about 20 seconds after someone stops typing. Deleting a bid here leaves its Drive folder alone.</p>
    <ol class="small"><li>Google Cloud console → the same OAuth client the 2027 portal uses → Authorized redirect URIs → add <code>https://agfiestimator.netlify.app/api/gdrive/callback</code></li>
    <li>Netlify → agfiestimator → Environment variables: <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code> (same as the portal's) and <code>GOOGLE_REDIRECT_URI</code> (the address above). Redeploy.</li><li>Press Connect below and pick agfiincfl@gmail.com.</li></ol></div>
-  <div class="card"><h2 style="margin-top:0">This browser</h2><div class="row"><label>Your name (signs notes and new bids)<input value="${h(me())}" onchange="localStorage.setItem('est-name',this.value.trim());toast('Saved')"></label></div><br><button class="ghost" onclick="localStorage.removeItem('est-key');location.reload()">Lock (forget password here)</button></div>`;
+  <div class="card"><h2 style="margin-top:0">This browser</h2><div class="row"><label>Your name (signs notes and new bids)<input value="${h(me())}" onchange="localStorage.setItem('est-name',this.value.trim());toast('Saved')"></label>
+   <label>Colors<select onchange="localStorage.setItem('est-theme',this.value);document.documentElement.dataset.theme=this.value">${[['slate', 'Slate & teal (default)'], ['charcoal', 'Charcoal & amber'], ['navy', 'Navy & blue'], ['green', 'Portal green']].map(([k, v]) => `<option value="${k}" ${k === (localStorage.getItem('est-theme') || 'slate') ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div><br><button class="ghost" onclick="localStorage.removeItem('est-key');location.reload()">Lock (forget password here)</button></div>`;
   loadLeads(true).then(() => { $('#ld').innerHTML = LEADS ? `<span class="pill g">Linked</span> ${LEADS.length} leads in the portal · <a href="${h(PORTAL)}" target="_blank" rel="noopener">${h(PORTAL)}</a>` : `<span class="pill a">Not linked</span> ${h(leadsErr)}`; });
   api('/api/gdrive/status').then(d => { driveOK = d.connected; $('#gd').innerHTML = d.connected ? `<span class="pill g">Connected</span> ${h(d.email)} <button class="sm" onclick="driveAll()">Back up all bids now</button> <button class="sm ghost" onclick="if(confirm('Stop backing up to Google Drive? Files already there stay.'))api('/api/gdrive/disconnect',{method:'POST'}).then(()=>{driveOK=false;pgSettings()})">Disconnect</button>`
     : d.configured ? `<span class="pill a">Not connected</span> <button class="sm" onclick="location.href='/api/gdrive/connect?k='+encodeURIComponent(key())+'&hint=agfiincfl@gmail.com'">Connect Google Drive</button>` : '<span class="pill a">Not set up</span> Google keys are not on Netlify yet — steps below.'; })
