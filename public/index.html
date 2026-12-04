@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<!-- AGFI Estimator · v7 · Dec 4 2026 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AGFI Estimator</title>
+<style>
+:root{--bg:#0f1411;--panel:#161d18;--panel2:#1c251f;--line:#2a3a2f;--text:#e8efe9;--mute:#9fb3a5;--green:#5fbf7f;--green2:#3f9a5e;--amber:#e0b04a;--red:#e06a5f;--blue:#6fa8dc}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+a{color:var(--green)}
+.app{display:flex;min-height:100vh}
+nav{width:200px;background:var(--panel);border-right:1px solid var(--line);padding:16px 10px;flex-shrink:0}
+nav .brand{font-weight:700;font-size:17px;padding:0 8px 4px}
+nav .ver{color:var(--mute);font-size:12px;padding:0 8px 14px}
+nav a{display:block;padding:9px 10px;border-radius:8px;color:var(--text);text-decoration:none;margin-bottom:2px}
+nav a.on,nav a:hover{background:var(--panel2);color:var(--green)}
+main{flex:1;padding:22px 26px;max-width:1300px;min-width:0}
+h1{font-size:22px;margin:0 0 14px}
+h2{font-size:17px;margin:22px 0 10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px;overflow-x:auto}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.row>label{display:flex;flex-direction:column;font-size:12px;color:var(--mute);gap:3px}
+input,select,textarea{background:#0c110e;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 9px;font:inherit}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);border-color:var(--green2)}
+input.n{width:90px;text-align:right}input.s{width:70px;text-align:right}
+textarea{width:100%;min-height:60px}
+button{background:var(--green2);color:#fff;border:0;border-radius:8px;padding:8px 13px;font:inherit;cursor:pointer}
+button:hover{background:var(--green)}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+button.ghost:hover{border-color:var(--green);color:var(--green)}
+button.danger{background:transparent;border:1px solid #5a2d2a;color:var(--red)}
+button.sm{padding:4px 9px;font-size:13px}
+button:disabled{opacity:.5;cursor:wait}
+table{width:100%;border-collapse:collapse}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+td.r,th.r{text-align:right}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--panel2)}
+.mute{color:var(--mute)}.small{font-size:12px}
+.pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;border:1px solid var(--line)}
+.pill.g{color:var(--green);border-color:var(--green2)}.pill.a{color:var(--amber);border-color:#7a6024}.pill.r{color:var(--red);border-color:#6a312c}.pill.b{color:var(--blue);border-color:#35587a}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--panel2);border-radius:10px;padding:10px 12px}.kpi .l{font-size:12px;color:var(--mute)}.kpi .v{font-size:20px;font-weight:700}
+.bar{position:sticky;top:0;z-index:5;padding:9px 14px;border-radius:8px;margin-bottom:12px;display:none}
+.bar.on{display:block}.bar.err{background:#5a1f1b;color:#fff}.bar.warn{background:#4d3d12}
+.toast{position:fixed;bottom:18px;right:18px;background:var(--panel2);border:1px solid var(--green2);padding:10px 14px;border-radius:10px;display:none;z-index:20;max-width:420px}
+.lock{max-width:360px;margin:12vh auto;text-align:center}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:900px){.app{flex-direction:column}nav{width:auto;display:flex;flex-wrap:wrap;gap:4px}nav .ver{display:none}.grid2{grid-template-columns:1fr}main{padding:14px}}
+.modalbg{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:30}
+.modal{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;max-width:520px;width:92%}
+/* proposal */
+.prop{background:#fff;color:#1b1b1b;padding:36px 42px;border-radius:6px;max-width:850px;margin:auto;font-size:14px}
+.prop h1{color:#1d5e36;font-size:24px;margin:0}.prop th,.prop td{border-bottom:1px solid #ddd;color:#1b1b1b}
+.prop .sec{background:#eef5f0;font-weight:700}
+.prop .tot td{font-size:17px;font-weight:700;border-top:2px solid #1d5e36}
+@media print{nav,.noprint,.bar{display:none!important}body{background:#fff}main{padding:0;max-width:none}.prop{border-radius:0;padding:0}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+const VERSION = 'v7 · Dec 4';
+const UNITS = ['SF','LF','SY','EA','SQ','HR','GAL','CY','LS'];
+const QTY_FROM = {manual:'Typed in', floor:'Floor SF', ceiling:'Ceiling SF', walls:'Wall SF', perim:'Perimeter LF', floorSY:'Floor SY'};
+const CATS = ['Demo','Framing','Drywall','Paint','Flooring','Tile','Trim/Doors','Cabinets/Counters','Plumbing','Electrical','Roofing','Windows/Shutters','Insulation','Concrete','Exterior','Mold/Water','Misc'];
+const LUMP_CATS = ['Subcontractor','Permit','Dumpster/Haul','Equipment rental','Other'];
+
+let S = null;               // all data
+let saveTimer = null, saving = false, conflict = false;
+let portalRows = null;      // cache of 2027 portal receipts (not saved)
+
+// ---------- helpers ----------
+const $ = s => document.querySelector(s);
+const h = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => { const n = parseFloat(String(v).replace(/[$,]/g, '')); return isFinite(n) ? n : 0; };
+const money = v => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const money0 = v => (v < 0 ? '-' : '') + '$' + Math.round(Math.abs(v)).toLocaleString('en-US');
+const pct = v => (isFinite(v) ? (v * 100).toFixed(1) : '0.0') + '%';
+const q2 = v => (Math.round(v * 100) / 100).toLocaleString('en-US');
+const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const daysAgo = d => d ? Math.floor((Date.now() - new Date(d + 'T12:00:00')) / 86400000) : null;
+const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+function toast(msg, ms = 3500) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = 'none', ms); }
+
+function blank() {
+  return {
+    items: [], receipts: [], bids: [], matchMemory: {}, importedPortal: {},
+    settings: {
+      company: 'AGFI Construction Services Inc.', licenses: 'CGC1542171 · CRC1331265',
+      address: '18401 US-19N, Hudson, FL 34667', phone: '', email: '',
+      wage: 0, ohPerHr: 21.67, marginPct: 25, priceMode: 'margin', muMat: 33.3, muLabor: 33.3, muOH: 33.3, muSub: 33.3, muPermit: 0, minJob: 0, handlingLabel: 'Project coordination & scheduling',
+      extraPresets: [
+        { name: 'Project coordination & scheduling', mode: 'pct', amount: 15, show: false },
+        { name: 'Extended project management', mode: 'pct', amount: 10, show: true },
+        { name: 'Occupied-home protection & daily clean-up', mode: 'pct', amount: 10, show: true },
+        { name: 'Priority / rush scheduling', mode: 'pct', amount: 20, show: true },
+        { name: 'After-hours or weekend work', mode: 'pct', amount: 25, show: true },
+        { name: 'Difficult site access', mode: 'flat', amount: 250, show: true }], countyMarkup: { Pasco: 0, Hernando: 0, Pinellas: 0, Hillsborough: 0 }, taxPct: 7, staleDays: 45, avgDays: 180,
+      region: 'Hudson, FL (Pasco and Hernando County)',
+      terms: 'Price good for 30 days. Materials are priced at today\'s cost and may be re-quoted after 30 days. Any work not listed is not included. Permit fees and hidden conditions (rot, mold, code upgrades) are billed by change order.'
+    }
+  };
+}
+
+// ---------- server ----------
+const key = () => localStorage.getItem('est-key') || '';
+async function api(path, opts = {}) {
+  const r = await fetch(path, Object.assign({}, opts, { headers: Object.assign({'Content-Type': 'application/json', 'x-portal-key': key()}, opts.headers || {}) }));
+  let d = null; try { d = await r.json(); } catch {}
+  if (r.status === 401) { showLock('Password needed.'); throw new Error('locked'); }
+  if (!r.ok) { const e = new Error((d && (d.error + (d.help ? ' — ' + d.help : ''))) || ('HTTP ' + r.status)); e.status = r.status; e.data = d; throw e; }
+  return d;
+}
+function device() { let d = localStorage.getItem('est-device'); if (!d) { d = uid('dev'); localStorage.setItem('est-device', d); } return d; }
+
+function save() {
+  window._lastEdit = Date.now();
+  localStorage.setItem('est-cache', JSON.stringify(S));
+  localStorage.setItem('est-pending', '1');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(push, 700);
+}
+async function push(attempt = 0) {
+  if (conflict) return;
+  if (saving) { saveTimer = setTimeout(push, 500); return; }
+  saving = true;
+  try {
+    const body = Object.assign({}, S, { _baseRev: S._rev || 0, _device: device() });
+    const r = await api('/api/est-data', { method: 'POST', body: JSON.stringify(body) });
+    S._rev = r.rev; S._savedAt = r.savedAt;
+    localStorage.setItem('est-cache', JSON.stringify(S));
+    localStorage.removeItem('est-pending');
+    bar('');
+  } catch (e) {
+    if (e.status === 409) { conflict = true; bar('err', 'Someone saved newer work from another browser. Your last changes are NOT on the server. <button class="sm" onclick="exportJSON()">Export my copy</button> <button class="sm ghost" onclick="reloadServer()">Load the newer version</button>'); }
+    else if (e.message !== 'locked') { bar('err', 'NOT SAVED TO THE SERVER — retrying… (' + h(e.message) + ') <button class="sm" onclick="exportJSON()">Export</button>'); setTimeout(() => push(attempt + 1), Math.min(30000, 2000 * 2 ** attempt)); }
+  } finally { saving = false; }
+}
+function bar(kind, html) { const b = $('#bar'); if (!b) return; b.className = 'bar' + (kind ? ' on ' + kind : ''); b.innerHTML = html || ''; }
+async function reloadServer() { if (!confirm('Load the server version? Changes in this browser since your last save will be lost (export first if unsure).')) return; localStorage.removeItem('est-pending'); conflict = false; await boot(); }
+window.addEventListener('beforeunload', e => { if (localStorage.getItem('est-pending')) { e.preventDefault(); e.returnValue = ''; } });
+setInterval(async () => {  // pick up the contractor's / other browser's work
+  if (!S || saving || conflict || localStorage.getItem('est-pending') || document.querySelector('input:focus,textarea:focus,select:focus')) return;
+  try { const d = await api('/api/est-data'); if (d && (d._rev || 0) > (S._rev || 0)) { S = fill(d); localStorage.setItem('est-cache', JSON.stringify(S)); render(); toast('Updated with newer work from another browser.'); } } catch {}
+}, 60000);
+
+function fill(d) { const b = blank(); d = d || {}; for (const k of Object.keys(b)) if (d[k] == null) d[k] = b[k]; d.settings = Object.assign(b.settings, d.settings || {}); d.settings.countyMarkup = Object.assign({ Pasco: 0, Hernando: 0, Pinellas: 0, Hillsborough: 0 }, d.settings.countyMarkup || {}); return d; }
+
+async function boot() {
+  const cached = localStorage.getItem('est-cache');
+  try {
+    const server = await api('/api/est-data');
+    if (localStorage.getItem('est-pending') && cached) {
+      S = fill(JSON.parse(cached)); render(); toast('Recovered unsaved changes from this browser — sending them now.'); push();
+    } else { S = fill(server); localStorage.setItem('est-cache', JSON.stringify(S)); render(); }
+  } catch (e) {
+    if (e.message === 'locked') return;
+    if (cached) { S = fill(JSON.parse(cached)); render(); bar('err', 'Could not reach the server — showing this browser\'s copy. (' + h(e.message) + ')'); }
+    else $('#root').innerHTML = '<div class="lock card"><h1>Can\'t reach the server</h1><p class="mute">' + h(e.message) + '</p><button onclick="boot()">Try again</button></div>';
+  }
+}
+function showLock(msg) {
+  $('#root').innerHTML = `<div class="lock card"><h1>AGFI Estimator</h1><p class="mute">${h(msg)}</p>
+  <input id="pk" type="password" placeholder="Password" style="width:100%;margin-bottom:10px" onkeydown="if(event.key==='Enter')unlock()"><button onclick="unlock()" style="width:100%">Open</button></div>`;
+  setTimeout(() => $('#pk') && $('#pk').focus(), 50);
+}
+function unlock() { localStorage.setItem('est-key', $('#pk').value); boot(); }
+
+// ---------- pricing ----------
+const item = id => S.items.find(i => i.id === id);
+function history(it) {
+  const per = num(it.perBuyUnit) || 1, out = [];
+  S.receipts.forEach(r => (r.lines || []).forEach(l => {
+    if (l.itemId === it.id && num(l.unitPrice) > 0 && num(l.qty) >= 0) out.push({ date: r.date || '', vendor: r.vendor || '', buyPrice: num(l.unitPrice), cost: num(l.unitPrice) / per, receiptId: r.id, desc: l.desc });
+  }));
+  return out.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+function quotesOf(it) { const per = num(it.perBuyUnit) || 1; return (it.quotes || []).map(q => Object.assign({}, q, { cost: num(q.price) / per })).sort((a, b) => String(b.date).localeCompare(String(a.date))); }
+function priceInfo(it) {
+  const hist = history(it), qs = quotesOf(it), st = S.settings;
+  const last = hist[0] || null, quote = qs[0] || null;
+  const recent = hist.filter(x => daysAgo(x.date) == null || daysAgo(x.date) <= num(st.avgDays));
+  const avg = recent.length ? recent.reduce((s, x) => s + x.cost, 0) / recent.length : null;
+  let cost = null, src = '', date = '';
+  const src0 = it.priceSource || 'auto';
+  if (src0 === 'manual') { cost = num(it.manualCost); src = 'Typed in'; date = it.manualDate || ''; }
+  else if (src0 === 'last' && last) { cost = last.cost; src = 'Last paid'; date = last.date; }
+  else if (src0 === 'avg' && avg != null) { cost = avg; src = 'Average ' + recent.length + ' buys'; date = last && last.date; }
+  else if (src0 === 'quote' && quote) { cost = quote.cost; src = 'Quote · ' + (quote.supplier || ''); date = quote.date; }
+  else {
+    const c = [last && {cost: last.cost, src: 'Last paid · ' + last.vendor, date: last.date}, quote && {cost: quote.cost, src: 'Quote · ' + (quote.supplier || ''), date: quote.date}].filter(Boolean).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    if (c[0]) ({cost, src, date} = c[0]);
+    else if (num(it.manualCost)) { cost = num(it.manualCost); src = 'Typed in'; date = it.manualDate || ''; }
+  }
+  const age = daysAgo(date);
+  return { cost, src, date, age, stale: cost == null || age == null || age > num(st.staleDays), last, avg, quote, hist, qs, nBuys: hist.length };
+}
+// AI range is per buy unit → per item unit
+function aiPer(it) { const a = it.ai; if (!a || a.low == null) return null; const per = num(it.perBuyUnit) || 1; return { low: a.low / per, high: (a.high ?? a.low) / per, date: a.checkedAt }; }
+
+// ---------- bid math ----------
+function roomM(r) {
+  const L = num(r.L), W = num(r.W), H = num(r.H), floor = L * W, perim = 2 * (L + W);
+  return { floor, ceiling: floor, perim, walls: Math.max(0, perim * H - num(r.deduct)), floorSY: floor / 9 };
+}
+function lineQty(bid, l) {
+  if (l.kind === 'lump' || l.qtyFrom === 'manual' || !l.qtyFrom) return num(l.qty);
+  const rooms = l.roomId ? bid.rooms.filter(r => r.id === l.roomId) : bid.rooms;
+  return rooms.reduce((s, r) => s + roomM(r)[l.qtyFrom], 0);
+}
+function calcLine(bid, l) {
+  const st = S.settings, wage = num(bid.wage) || num(st.wage), oh = bid.ohPerHr !== undefined && bid.ohPerHr !== '' ? num(bid.ohPerHr) : num(st.ohPerHr);
+  if (l.kind === 'lump') return { qty: 1, mat: 0, hrs: 0, labor: 0, oh: 0, lump: num(l.cost), cost: num(l.cost), unitCost: num(l.cost) };
+  const it = item(l.itemId) || {};
+  const qty = lineQty(bid, l);
+  const waste = l.waste !== undefined && l.waste !== '' ? num(l.waste) : num(it.waste);
+  const pi = it.id ? priceInfo(it) : { cost: 0 };
+  const unitCost = l.matCost !== undefined && l.matCost !== '' ? num(l.matCost) : (pi.cost || 0);
+  const hpu = l.hrsPerUnit !== undefined && l.hrsPerUnit !== '' ? num(l.hrsPerUnit) : num(it.hrsPerUnit);
+  const buyQty = qty * (1 + waste / 100);
+  const mat = buyQty * unitCost, hrs = qty * hpu;
+  return { qty, buyQty, waste, unitCost, hpu, mat, hrs, labor: hrs * wage, oh: hrs * oh, lump: 0, cost: 0, priced: !!pi.cost || (l.matCost !== undefined && l.matCost !== ''), stale: pi.stale && !(l.matCost !== undefined && l.matCost !== '') };
+}
+const PMODES = { margin: 'One margin on the whole job', markup: 'Separate markups (materials / labor / overhead / subs)', sell: 'Customer prices from the price list' };
+function bidV(bid, k) { return bid[k] !== undefined && bid[k] !== '' ? num(bid[k]) : num(S.settings[k]); }
+function calcBid(bid) {
+  const st = S.settings, taxR = bidV(bid, 'taxPct') / 100, m = bidV(bid, 'marginPct') / 100;
+  const mode = bid.priceMode || st.priceMode || 'margin';
+  const mu = { mat: bidV(bid, 'muMat') / 100, labor: bidV(bid, 'muLabor') / 100, oh: bidV(bid, 'muOH') / 100, sub: bidV(bid, 'muSub') / 100 };
+  const byMarkup = c => (c.mat + c.tax) * (1 + mu.mat) + c.labor * (1 + mu.labor) + c.oh * (1 + mu.oh) + c.lump * (1 + mu.sub);
+  const priceIt = (l, c) => {
+    if (l.priceOverride !== undefined && l.priceOverride !== '') { c.price = num(l.priceOverride); c.overridden = true; }
+    else if (l.permit) c.price = c.cost * (1 + bidV(bid, 'muPermit') / 100);
+    else if (mode === 'margin') c.price = m < 1 ? c.cost / (1 - m) : c.cost;
+    else if (mode === 'sell' && l.kind !== 'lump') {
+      const it = item(l.itemId), sp = l.sellPrice !== undefined && l.sellPrice !== '' ? num(l.sellPrice) : num(it && it.sellPrice);
+      if (sp > 0) { c.price = c.qty * sp; c.sell = sp; } else { c.price = byMarkup(c); c.noSell = !!l.itemId; }
+    } else c.price = byMarkup(c);
+    c.lineMargin = c.price ? (c.price - c.cost) / c.price : 0; return c; };
+  const prep = l => { const c = calcLine(bid, l); c.tax = c.mat * taxR; c.cost = c.mat + c.tax + c.labor + c.oh + c.lump; return c; };
+  // pass 1: everything except permits → that price is the permit valuation
+  const lines = bid.lines.map(l => l.permit ? null : priceIt(l, prep(l)));
+  const basePrice = lines.reduce((s, c) => s + (c ? c.price : 0), 0);
+  bid.lines.forEach((l, i) => { if (!l.permit) return; const f = permitFee(l.permit, basePrice), c = prep(l);
+    c.permitCalc = f; c.lump = l.costOverride !== undefined && l.costOverride !== '' ? num(l.costOverride) : f.total; c.cost = c.lump; lines[i] = priceIt(l, c); });
+  const T = { mat: 0, tax: 0, labor: 0, oh: 0, lump: 0, hrs: 0, cost: 0, sum: 0, mode, basePrice };
+  lines.forEach(c => { T.mat += c.mat; T.tax += c.tax; T.labor += c.labor; T.oh += c.oh; T.lump += c.lump; T.hrs += c.hrs; T.cost += c.cost; T.sum += c.price; });
+  T.price = T.sum;
+  // "special handling" — extra for jobs/customers that will take more of your time
+  if (bid.handlingPct && !bid.extras) bid.extras = [{ id: uid('e'), name: bid.handlingLabel || st.handlingLabel || 'Special handling', mode: 'pct', amount: bid.handlingPct, show: !!bid.handlingShow }];
+  T.extras = (bid.extras || []).map(e => ({ e, amt: e.mode === 'flat' ? num(e.amount) : T.sum * num(e.amount) / 100 }));
+  T.handling = T.extras.reduce((s, x) => s + x.amt, 0); T.shownExtras = T.extras.filter(x => x.e.show).reduce((s, x) => s + x.amt, 0); T.price += T.handling;
+  // customer-price breakdown by bucket (markup mode only — the other modes don't split)
+  if (mode === 'markup' && !lines.some(c => c.overridden)) { const perm = lines.filter((c, i) => bid.lines[i].permit).reduce((s, c) => s + c.cost, 0);
+    T.split = { mat: (T.mat + T.tax) * (1 + mu.mat), labor: T.labor * (1 + mu.labor), oh: T.oh * (1 + mu.oh), sub: (T.lump - perm) * (1 + mu.sub), permit: perm * (1 + bidV(bid, 'muPermit') / 100), permCost: perm }; }
+  if (num(bid.roundTo) > 0) T.price = Math.ceil(T.price / num(bid.roundTo)) * num(bid.roundTo);
+  const mn = bid.minJob !== undefined && bid.minJob !== '' ? num(bid.minJob) : num(st.minJob);
+  T.minJob = mn; T.minAdj = 0; if (bid.lines.length && T.price < mn) { T.minAdj = mn - T.price; T.price = mn; }
+  T.calcPrice = T.price; if (bid.finalPrice !== undefined && bid.finalPrice !== '') { T.price = num(bid.finalPrice); T.finalOverride = true; }
+  T.overrides = lines.filter(c => c.overridden).length;
+  T.losing = lines.filter(c => c.price < c.cost - 0.005).length; T.noSell = lines.filter(c => c.noSell).length;
+  T.profit = T.price - T.cost; T.margin = T.price ? T.profit / T.price : 0; T.markup = T.cost ? T.profit / T.cost : 0;
+  T.manDays = T.hrs / 8; T.lines = lines; T.m = m; T.mu = mu;
+  T.unpriced = bid.lines.filter((l, i) => l.kind !== 'lump' && !lines[i].priced).length;
+  T.stale = bid.lines.filter((l, i) => l.kind !== 'lump' && lines[i].priced && lines[i].stale).length;
+  return T;
+}
+
+// ---------- routing / layout ----------
+window.addEventListener('hashchange', render);
+function route() { const p = (location.hash || '#/bids').slice(2).split('/'); return { page: p[0] || 'bids', id: p[1] ? decodeURIComponent(p[1]) : '' }; }
+function render() {
+  if (!S) return;
+  const r = route(), pages = { bids: pgBids, bid: pgBid, proposal: pgProposal, items: pgItems, item: pgItem, receipts: pgReceipts, receipt: pgReceipt, skus: pgSkus, settings: pgSettings };
+  const navOn = { bids: 'bids', bid: 'bids', proposal: 'bids', items: 'items', item: 'items', receipts: 'receipts', receipt: 'receipts', skus: 'receipts', settings: 'settings' }[r.page];
+  const unmatched = S.receipts.reduce((s, x) => s + (x.lines || []).filter(l => !l.itemId && !l.skip).length, 0);
+  const keepBar = $('#bar') ? $('#bar').outerHTML : '<div id="bar" class="bar"></div>';
+  $('#root').innerHTML = `<div class="app"><nav class="noprint"><div class="brand">AGFI Estimator</div><div class="ver">${VERSION}</div>
+    <a href="#/bids" class="${navOn === 'bids' ? 'on' : ''}">Bids</a>
+    <a href="#/items" class="${navOn === 'items' ? 'on' : ''}">Price list</a>
+    <a href="#/receipts" class="${navOn === 'receipts' ? 'on' : ''}">Receipts${unmatched ? ` <span class="pill a">${unmatched}</span>` : ''}</a>
+    <a href="#/settings" class="${navOn === 'settings' ? 'on' : ''}">Settings</a></nav>
+    <main>${keepBar}<div id="page"></div></main></div>`;
+  (pages[r.page] || pgBids)(r.id);
+  if (!num(S.settings.wage) && r.page !== 'settings' && r.page !== 'proposal') $('#page').insertAdjacentHTML('afterbegin', '<div class="card" style="border-color:#7a6024">⚠ Crew wage is not set, so labor on every bid is $0. <a href="#/settings">Set it in Settings</a>.</div>');
+}
+function modal(html) { const d = document.createElement('div'); d.className = 'modalbg'; d.innerHTML = `<div class="modal">${html}</div>`; d.onclick = e => { if (e.target === d) d.remove(); }; document.body.appendChild(d); return d; }
+function closeModal() { document.querySelectorAll('.modalbg').forEach(m => m.remove()); }
+
+
+// ---------- PERMIT FEES (Pasco County fee matrix BLD2026, from Jen's file Dec 2026) ----------
+// Pasco is used everywhere; other counties = Pasco × (1 + that county's markup in Settings).
+const ICC = {"types":["IA","IB","IIA","IIB","IIIA","IIIB","IV","VA","VB"],"rates":{"A-1 Assembly, theaters, with stage":{"IA":338.8756,"IB":327.4626,"IIA":319.756,"IIB":307.6311,"IIIA":289.4155,"IIIB":280.4659,"IV":298.2408,"VA":268.3749,"VB":259.8321},"A-1 Assembly, theaters, without stage":{"IA":310.1171,"IB":298.7041,"IIA":290.9975,"IIB":278.8726,"IIIA":260.657,"IIIB":251.7074,"IV":269.4823,"VA":239.6164,"VB":231.0736},"A-2 Assembly, nightclubs":{"IA":275.0878,"IB":266.9258,"IIA":259.3362,"IIB":250.5382,"IIIA":234.9562,"IIIB":228.257,"IV":241.5388,"VA":213.5654,"VB":206.6542},"A-2 Assembly, restaurants, bars, banquet halls":{"IA":274.0878,"IB":265.9258,"IIA":257.3362,"IIB":249.5382,"IIIA":232.9562,"IIIB":227.257,"IV":240.5388,"VA":211.5654,"VB":205.6542},"A-3 Assembly, churches":{"IA":314.6541,"IB":303.2411,"IIA":295.5345,"IIB":283.4096,"IIIA":265.646,"IIIB":256.6964,"IV":274.0193,"VA":244.6054,"VB":236.0626},"A-3 Assembly, general, community halls, libraries,museums":{"IA":268.4371,"IB":257.0241,"IIA":248.3175,"IIB":237.1926,"IIIA":218.2595,"IIIB":210.3099,"IV":227.8023,"VA":197.2189,"VB":189.6761},"A-4 Assembly, arenas":{"IA":309.1171,"IB":297.7041,"IIA":288.9975,"IIB":277.8726,"IIIA":258.657,"IIIB":250.7074,"IV":268.4823,"VA":237.6164,"VB":230.0736},"B Business":{"IA":263.1592,"IB":253.5132,"IIA":244.1534,"IIB":233.8502,"IIIA":212.9964,"IIIB":204.6472,"IV":224.6706,"VA":187.9804,"VB":179.4934},"E Educational":{"IA":280.4191,"IB":270.8251,"IIA":263.7034,"IIB":252.3382,"IIIA":235.5364,"IIIB":223.6423,"IV":243.6421,"VA":205.8688,"VB":199.4482},"F-1 Factory and industrial, moderate hazard":{"IA":161.7033,"IB":154.2133,"IIA":144.6961,"IIB":139.9395,"IIIA":124.7192,"IIIB":118.5074,"IV":133.7228,"VA":103.4048,"VB":96.8292},"F-2 Factory and industrial, low hazard":{"IA":160.7033,"IB":153.2133,"IIA":144.6961,"IIB":138.9395,"IIIA":124.7192,"IIIB":117.5074,"IV":132.7228,"VA":103.4048,"VB":95.8292},"H-1 High Hazard, explosives":{"IA":150.8477,"IB":143.3577,"IIA":134.8405,"IIB":129.0839,"IIIA":115.1739,"IIIB":107.9621,"IV":122.8672,"VA":93.8595},"H234 High Hazard":{"IA":150.8477,"IB":143.3577,"IIA":134.8405,"IIB":129.0839,"IIIA":115.1739,"IIIB":107.9621,"IV":122.8672,"VA":93.8595,"VB":86.2839},"H-5 HPM":{"IA":263.1592,"IB":253.5132,"IIA":244.1534,"IIB":233.8502,"IIIA":212.9964,"IIIB":204.6472,"IV":224.6706,"VA":187.9804,"VB":179.4934},"I-1 Institutional, supervised environment":{"IA":264.9282,"IB":255.5677,"IIA":246.8377,"IIB":238.1077,"IIIA":217.6407,"IIIB":211.6267,"IV":238.1465,"VA":195.8157,"VB":189.6659},"I-2 Institutional, hospitals":{"IA":438.2642,"IB":428.6182,"IIA":419.2584,"IIB":408.9552,"IIIA":386.9814,"IV":399.7756,"VA":361.9654},"I-2 Institutional, nursing homes":{"IA":304.8632,"IB":295.2172,"IIA":285.8574,"IIB":275.5542,"IIIA":256.2304,"IV":266.3746,"VA":231.2144},"I-3 Institutional, restrained":{"IA":298.6692,"IB":289.0232,"IIA":279.6634,"IIB":269.3602,"IIIA":250.3014,"IIIB":240.9522,"IV":260.1806,"VA":225.2854,"VB":214.7984},"I-4 Institutional, day care facilities":{"IA":264.9282,"IB":255.5677,"IIA":246.8377,"IIB":238.1077,"IIIA":217.6407,"IIIB":211.6267,"IV":238.1465,"VA":195.8157,"VB":189.6659},"M Mercantile":{"IA":205.2196,"IB":197.0576,"IIA":188.468,"IIB":180.67,"IIIA":164.83,"IIIB":159.1308,"IV":171.6706,"VA":143.4392,"VB":137.528},"R-1 Residential, hotels":{"IA":267.4202,"IB":258.0597,"IIA":249.3297,"IIB":240.5997,"IIIA":220.6177,"IIIB":214.6037,"IV":240.6385,"VA":198.7927,"VB":192.6429},"R-2 Residential, multiple family":{"IA":223.6062,"IB":214.2457,"IIA":205.5157,"IIB":196.7857,"IIIA":177.7737,"IIIB":171.7597,"IV":196.8245,"VA":155.9487,"VB":149.7989},"R-3 Residential, one- and two-family":{"IA":211.7682,"IB":205.8392,"IIA":200.9882,"IIB":197.127,"IIIA":190.3552,"IIIB":183.3188,"IV":193.746,"VA":177.674,"VB":167.3742},"R-4 Residential, care assisted living facilities":{"IA":264.9282,"IB":255.5677,"IIA":246.8377,"IIB":238.1077,"IIIA":217.6407,"IIIB":211.6267,"IV":238.1465,"VA":195.8157,"VB":189.6659},"S-1 Storage, moderate hazard":{"IA":149.8477,"IB":142.3577,"IIA":132.8405,"IIB":128.0839,"IIIA":113.1739,"IIIB":106.9621,"IV":121.8672,"VA":91.8595,"VB":85.2839},"S-2 Storage, low hazard":{"IA":148.8477,"IB":141.3577,"IIA":132.8405,"IIB":127.0839,"IIIA":113.1739,"IIIB":105.9621,"IV":120.8672,"VA":91.8595,"VB":84.2839},"U Utility, miscellaneous":{"IA":115.4824,"IB":108.9484,"IIA":102.6443,"IIB":98.131,"IIIA":88.4873,"IIIB":81.8928,"IV":93.8597,"VA":69.7565,"VB":66.4774}}};
+const PP = { none: 'No private provider', insp: 'Private provider — inspections only', both: 'Private provider — plan review + inspections' };
+function permitFee(pm, contractVal) {
+  const res = pm.type !== 'com', tiers = res ? [600000, 11, 8] : [1000000, 9, 8];
+  const tableVal = pm.newCon ? (pm.areas || []).reduce((s, a) => s + num(a.sqft) * num(((ICC.rates[a.group] || {})[a.ctype]) || 0), 0) : 0;
+  const cv = pm.valuation !== undefined && pm.valuation !== '' ? num(pm.valuation) : contractVal;
+  const V = Math.max(tableVal, cv), first = Math.min(V, tiers[0]);
+  const base = first / 1000 * tiers[1] + Math.max(0, V - tiers[0]) / 1000 * tiers[2];
+  const PR = Math.max(0.25 * base, 125), insp = 0.75 * base, mins = 100 * num(pm.inspections), inspUse = Math.max(insp, mins);
+  const pp = pm.pp || 'none', parts = [];
+  if (pp === 'none') parts.push(['Plan review (25%, min $125)', PR], ['Inspections (75%, or $100 × inspections)', inspUse]);
+  else if (pp === 'insp') parts.push(['Plan review (25%, min $125)', PR], ['Inspections — 40% with private provider', 0.4 * inspUse]);
+  else parts.push(['Plan review — 40% with private provider', 0.4 * PR], ['Inspections — 40% with private provider', 0.4 * inspUse]);
+  if (pm.flood && pp !== 'none') parts.push(['Private provider flood zone fee', 200]);
+  if (pm.fema) parts.push(['FEMA plan review (25% of plan review)', 0.25 * PR]);
+  if (pm.piling) parts.push(['Piling / grade beam review (20% of plan review)', 0.2 * PR]);
+  if (pm.threshold && !res) parts.push(['Threshold building (20%)', 0.2 * Math.max(base, PR + mins)]);
+  const sub = parts.reduce((s, x) => s + x[1], 0); parts.push(['State surcharges FS 553 1% + FS 468 1.5%', sub * 0.025]);
+  const pasco = sub * 1.025, county = pm.county || 'Pasco', mk = num((S.settings.countyMarkup || {})[county]) / 100;
+  if (mk) parts.push([`${county} markup over Pasco (${(mk * 100).toFixed(0)}%)`, pasco * mk]);
+  return { V, tableVal, usedTable: tableVal > cv, base, parts, total: pasco * (1 + mk), county };
+}
+function permitModal(bid, lid) {
+  const b = bidOf(bid), l = b.lines.find(x => x.id === lid), pm = l.permit = l.permit || { county: 'Pasco', type: 'res', pp: 'none', areas: [] };
+  const T = calcBid(b), c = T.lines[b.lines.indexOf(l)], f = c.permitCalc, set = k => `onchange="setPermit('${bid}','${lid}','${k}',this.type==='checkbox'?this.checked:this.value)"`;
+  const groups = Object.keys(ICC.rates);
+  closeModal(); modal(`<h2 style="margin-top:0">Permit fee</h2><div class="row">
+   <label>County<select ${set('county')}>${Object.keys(S.settings.countyMarkup).map(k => `<option ${k === pm.county ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+   <label>Type<select ${set('type')}><option value="res" ${pm.type !== 'com' ? 'selected' : ''}>Residential</option><option value="com" ${pm.type === 'com' ? 'selected' : ''}>Commercial</option></select></label>
+   <label>Private provider<select ${set('pp')}>${Object.entries(PP).map(([k, v]) => `<option value="${k}" ${k === (pm.pp || 'none') ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
+   <div class="row" style="margin-top:8px"><label>Valuation $ (blank = this bid's price)<input class="n" value="${h(pm.valuation ?? '')}" placeholder="${Math.round(T.basePrice)}" ${set('valuation')}></label>
+   <label>Expected inspections<input class="s" value="${h(pm.inspections ?? '')}" placeholder="0" title="$100 minimum per inspection — the fee is whichever is higher" ${set('inspections')}></label></div>
+   <div class="row small" style="margin-top:8px">${[['flood', 'Flood zone'], ['fema', 'FEMA 49% review'], ['piling', 'Piling / grade beam'], ['threshold', 'Threshold bldg (comm.)'], ['newCon', 'New construction / addition']].map(([k, n]) => `<label style="flex-direction:row;align-items:center;gap:4px;color:var(--text)"><input type="checkbox" ${pm[k] ? 'checked' : ''} ${set(k)}>${n}</label>`).join('')}</div>
+   ${pm.newCon ? `<div style="margin-top:8px"><table>${(pm.areas || []).map((a, i) => `<tr><td><select onchange="setArea('${bid}','${lid}',${i},'group',this.value)">${groups.map(g => `<option ${g === a.group ? 'selected' : ''}>${h(g)}</option>`).join('')}</select></td>
+     <td><select onchange="setArea('${bid}','${lid}',${i},'ctype',this.value)">${ICC.types.map(t => `<option ${t === a.ctype ? 'selected' : ''}>${t}</option>`).join('')}</select></td><td><input class="n" placeholder="sq ft" value="${h(a.sqft)}" onchange="setArea('${bid}','${lid}',${i},'sqft',this.value)"></td></tr>`).join('')}</table>
+     <button class="sm ghost" onclick="addArea('${bid}','${lid}')">+ Area</button> <span class="small mute">House = R-3 / VB, garage or porch = U / VB.</span></div>` : ''}
+   <table style="margin-top:12px"><tr><td class="mute">Valuation used</td><td class="r">${money0(f.V)} ${f.usedTable ? '(ICC table — higher than contract)' : ''}</td></tr><tr><td class="mute">Fee base</td><td class="r">${money(f.base)}</td></tr>
+   ${f.parts.map(([n, v]) => `<tr><td>${h(n)}</td><td class="r">${money(v)}</td></tr>`).join('')}<tr><td><b>Estimated permit fee</b></td><td class="r"><b>${money(f.total)}</b></td></tr></table>
+   <div class="row" style="margin-top:8px"><label>Override fee $ (blank = use the estimate)<input class="n" value="${h(l.costOverride ?? '')}" ${`onchange="setLine('${bid}','${lid}','costOverride',this.value);permitModal('${bid}','${lid}')"`}></label></div>
+   <p class="small mute">Built from Pasco's fee matrix. It's an estimate — the county's number on the permit is the real one. Check it against one permit you've already pulled.</p>
+   <div class="row" style="justify-content:flex-end"><button onclick="closeModal()">Done</button></div>`);
+}
+function setPermit(bid, lid, k, v) { const l = bidOf(bid).lines.find(x => x.id === lid); l.permit[k] = v; if (k === 'newCon' && v && !(l.permit.areas || []).length) l.permit.areas = [{ group: 'R-3 Residential, one- and two-family', ctype: 'VB', sqft: '' }]; save(); refreshBid(); permitModal(bid, lid); }
+function setArea(bid, lid, i, k, v) { const l = bidOf(bid).lines.find(x => x.id === lid); l.permit.areas[i][k] = v; save(); refreshBid(); permitModal(bid, lid); }
+function addArea(bid, lid) { const l = bidOf(bid).lines.find(x => x.id === lid); l.permit.areas.push({ group: 'U Utility, miscellaneous', ctype: 'VB', sqft: '' }); save(); refreshBid(); permitModal(bid, lid); }
+function addPermit(bid) { const b = bidOf(bid), l = { id: uid('l'), kind: 'lump', roomId: '', cat: 'Permit', desc: 'Building permit', cost: '', permit: { county: b.county || 'Pasco', type: 'res', pp: 'none', areas: [] } }; b.lines.push(l); save(); refreshBid(); permitModal(bid, l.id); }
+
+
+// ---------- WHO IS USING THIS BROWSER ----------
+const me = () => localStorage.getItem('est-name') || '';
+// ---------- BID NOTES ----------
+function addNote(bid) { const t = $('#nn-' + bid); const v = t.value.trim(); if (!v) return; const b = bidOf(bid); (b.notes = b.notes || []).unshift({ id: uid('n'), at: new Date().toISOString(), by: me(), text: v }); save(); refreshBid(); }
+function delNote(bid, nid) { if (!confirm('Delete this note?')) return; const b = bidOf(bid); b.notes = b.notes.filter(n => n.id !== nid); save(); refreshBid(); }
+const when = iso => iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+
+// ---------- GOOGLE DRIVE BACKUP: one folder + one Google Doc per bid ----------
+let driveOK = null, driveBusy = false; const driveErr = {};
+function bidHash(b) { const t = JSON.stringify(b) + '|' + calcBid(b).price.toFixed(2); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return String(h); }
+function bidFolderName(b) { return [String(b.createdAt || b.date || '').slice(0, 10), b.customer || 'No name', b.address || ''].filter(Boolean).join(' – '); }
+function bidDocHTML(b) {
+  const T = calcBid(b), st = S.settings, td = v => `<td style="border:1px solid #bbb;padding:4px 6px">${v}</td>`, th = v => `<th style="border:1px solid #bbb;padding:4px 6px;background:#e6efe8;text-align:left">${v}</th>`;
+  const row = (k, v) => `<tr>${th(k)}${td(v || '')}</tr>`, nl = v => h(v).replace(/\n/g, '<br>');
+  const rooms = b.rooms.map(r => { const m = roomM(r); return `<tr>${td(h(r.name))}${td(r.L + ' × ' + r.W + ' × ' + r.H + ' ft')}${td(q2(m.floor))}${td(q2(m.walls))}${td(q2(m.perim))}</tr>`; }).join('');
+  const lines = b.lines.map((l, i) => { const c = T.lines[i], it = item(l.itemId), room = (b.rooms.find(r => r.id === l.roomId) || {}).name || 'Whole job';
+    const name = l.kind === 'lump' ? `${h(l.cat)}: ${h(l.desc)}` : h(it ? it.name : '(no item)');
+    return `<tr>${td(h(room))}${td(name + (l.propText ? `<br><i>${h(l.propText)}</i>` : ''))}${td(l.kind === 'lump' ? '' : q2(c.qty) + ' ' + h(it ? it.unit : ''))}${td(money(c.mat + c.tax))}${td(q2(c.hrs) + ' h')}${td(money(c.cost))}${td(money(c.price) + (c.overridden ? ' (typed)' : ''))}</tr>`; }).join('');
+  return `<html><body style="font-family:Arial,sans-serif;font-size:11pt">
+  <h1 style="color:#1d5e36;margin:0">Bid — ${h(b.customer || 'No name')}</h1><p style="color:#a33">INTERNAL — includes costs and margins. Do not send to the customer; send the proposal PDF.</p>
+  <table style="border-collapse:collapse">${row('Customer', h(b.customer))}${row('Address', h(b.address))}${row('Email', h(b.email))}${row('Phone', h(b.phone))}
+   ${row('Job', h(b.title))}${row('County', h(b.county || 'Pasco'))}${row('Status', h(b.status))}${row('Date created', h(when(b.createdAt) || b.date) + (b.createdBy ? ' by ' + h(b.createdBy) : ''))}${row('Bid date', h(b.date))}${row('Backed up', when(new Date().toISOString()))}</table>
+  <h2>Project notes</h2><p>${nl(b.projectNotes) || '<i>None</i>'}</p>
+  <h2>Scope of work (on the proposal)</h2><p>${nl(b.scope) || '<i>None</i>'}</p>
+  <h2>Notes</h2>${(b.notes || []).map(n => `<p><b>${h(when(n.at))}${n.by ? ' — ' + h(n.by) : ''}:</b> ${nl(n.text)}</p>`).join('') || '<p><i>None</i></p>'}
+  ${rooms ? `<h2>Rooms</h2><table style="border-collapse:collapse"><tr>${th('Room')}${th('Size')}${th('Floor SF')}${th('Wall SF')}${th('Perim LF')}</tr>${rooms}</table>` : ''}
+  <h2>Line items</h2><table style="border-collapse:collapse"><tr>${th('Room')}${th('Item')}${th('Qty')}${th('Materials')}${th('Labor')}${th('Cost')}${th('Price')}</tr>${lines}</table>
+  ${T.extras.length ? `<h2>Extra charges</h2><ul>${T.extras.map(x => `<li>${h(x.e.name)} — ${money(x.amt)} (${x.e.show ? 'shown on proposal' : 'built into prices'})</li>`).join('')}</ul>` : ''}
+  <h2>Totals</h2><table style="border-collapse:collapse">${row('Pricing method', h(PMODES[T.mode]))}${row('Materials + tax', money(T.mat + T.tax))}${row('Labor', money(T.labor) + ' (' + q2(T.hrs) + ' h)')}${row('Overhead', money(T.oh))}
+   ${row('Subs / permits / lump sums', money(T.lump))}${row('Total cost', '<b>' + money(T.cost) + '</b>')}${T.minAdj ? row('Minimum job top-up', money(T.minAdj)) : ''}${row('Price to customer', '<b>' + money(T.price) + '</b>' + (T.finalOverride ? ' (typed in; calculated ' + money(T.calcPrice) + ')' : ''))}${row('Profit / margin', money(T.profit) + ' / ' + pct(T.margin))}</table>
+  ${b.actual && (b.actual.materials || b.actual.hours) ? `<h2>Actual (job done)</h2><p>Materials ${money(num(b.actual.materials))}, labor ${q2(num(b.actual.hours))} h, subs/other ${money(num(b.actual.subs))}</p>` : ''}
+  <p style="color:#888;font-size:9pt">${h(st.company)} · AGFI Estimator ${VERSION} · bid id ${h(b.id)}</p></body></html>`;
+}
+async function driveSaveBid(b, quiet) {
+  const sync = (S.driveSync = S.driveSync || {});
+  try {
+    const r = await api('/api/gdrive/save-bid', { method: 'POST', body: JSON.stringify({ bidId: b.id, folderName: bidFolderName(b), docName: 'Bid – ' + (b.customer || 'No name') + (b.title ? ' – ' + b.title : ''), html: bidDocHTML(b), json: JSON.stringify(b, null, 1) }) });
+    sync[b.id] = { hash: bidHash(b), at: r.savedAt, docLink: r.docLink, folderLink: r.folderLink }; delete driveErr[b.id]; save(); return true;
+  } catch (e) { driveErr[b.id] = e.message; if (e.status === 409) driveOK = false; if (!quiet) toast('Drive backup failed: ' + e.message, 6000); return false; }
+}
+const needsDrive = b => { const x = (S.driveSync || {})[b.id]; return !x || x.hash !== bidHash(b); };
+async function driveTick() {
+  if (!S || driveBusy || conflict) return;
+  if (driveOK === null) { try { driveOK = (await api('/api/gdrive/status')).connected; } catch { driveOK = false; } }
+  if (!driveOK) return;
+  if (Date.now() - (window._lastEdit || 0) < 15000) return;   // wait until typing stops
+  const todo = S.bids.filter(b => needsDrive(b) && !driveErr[b.id]); if (!todo.length) return;
+  driveBusy = true; try { for (const b of todo.slice(0, 3)) await driveSaveBid(b, true); } finally { driveBusy = false; }
+  if (route().page === 'bid') { const el = $('#drv'); if (el) el.outerHTML = driveBadge(bidOf(route().id)); }
+}
+setInterval(driveTick, 20000);
+function driveBadge(b) {
+  if (!b) return ''; const x = (S.driveSync || {})[b.id];
+  const inner = driveOK === false ? '<a href="#/settings">Google Drive not connected</a>'
+    : driveErr[b.id] ? `<span style="color:var(--red)">Drive backup failed</span> <button class="sm ghost" onclick="delete driveErr['${b.id}'];driveSaveBid(bidOf('${b.id}')).then(render)">Retry</button>`
+    : !x ? 'Not backed up yet' : `${needsDrive(b) ? 'Changes waiting to back up · ' : ''}Drive: saved ${h(when(x.at))} · <a href="${h(x.docLink)}" target="_blank" rel="noopener">Doc</a> · <a href="${h(x.folderLink)}" target="_blank" rel="noopener">Folder</a>`;
+  return `<span id="drv" class="small mute">${inner} <button class="sm ghost" onclick="driveSaveBid(bidOf('${b.id}')).then(ok=>{if(ok){toast('Backed up to Google Drive');render()}})">Back up now</button></span>`;
+}
+async function driveAll() { const todo = S.bids.filter(needsDrive); if (!todo.length) return toast('Every bid is already backed up.'); let ok = 0;
+  for (const [i, b] of todo.entries()) { toast(`Backing up ${i + 1} of ${todo.length}…`, 60000); if (await driveSaveBid(b, true)) ok++; } toast(`Backed up ${ok} of ${todo.length} bids.`); render(); }
+
+
+// ---------- LINK TO AGFI PORTAL 2027 LEADS ----------
+let LEADS = null, PORTAL = '', LOPTS = { channels: [], jobTypes: [], counties: [] }, leadsErr = '';
+async function loadLeads(force) {
+  if (LEADS && !force) return LEADS;
+  try { const d = await api('/api/leads'); LEADS = d.leads; PORTAL = d.portalUrl; LOPTS = d.options; leadsErr = ''; }
+  catch (e) { leadsErr = e.message; LEADS = null; }
+  return LEADS;
+}
+const leadLink = id => PORTAL ? `${PORTAL}/#/leads/${encodeURIComponent(id)}` : '';
+const optList = (arr, sel) => '<option value=""></option>' + (arr || []).map(x => `<option ${x === sel ? 'selected' : ''}>${h(x)}</option>`).join('');
+async function leadPicker(bidId) {
+  closeModal(); const m = modal('<p class="mute">Loading leads from the portal…</p>');
+  await loadLeads(true);
+  const q = norm(window._lq || ''), act = ['New Call', 'Estimate Scheduled', 'Estimate Sent'];
+  const list = (LEADS || []).filter(l => !q || norm(l.customer + ' ' + l.contact + ' ' + l.address).includes(q))
+    .sort((a, b) => (act.includes(b.status) - act.includes(a.status)) || String(b.dateReceived).localeCompare(String(a.dateReceived))).slice(0, 60);
+  const taken = new Set(S.bids.filter(b => b.leadId && b.id !== bidId).map(b => b.leadId));
+  m.querySelector('.modal').style.maxWidth = '760px';
+  m.querySelector('.modal').innerHTML = `<h2 style="margin-top:0">${bidId ? 'Link this bid to a lead' : 'New bid — who is it for?'}</h2>
+   <p class="small mute">Every bid belongs to a lead in the AGFI Portal. Pick the customer, or add them as a new lead (it shows up in the portal right away).</p>
+   ${leadsErr ? `<div class="card" style="border-color:#7a6024"><b>Can't reach the portal:</b> ${h(leadsErr)}</div>` : `
+   <input placeholder="Search name, phone, email…" value="${h(window._lq || '')}" onchange="window._lq=this.value;leadPicker(${bidId ? `'${bidId}'` : ''})" style="width:100%;margin-bottom:8px">
+   <div style="max-height:260px;overflow:auto"><table>${list.map(l => `<tr class="click" onclick="useLead('${h(l.id)}',${bidId ? `'${bidId}'` : 'null'})"><td><b>${h(l.customer)}</b><div class="small mute">${h(l.contact)} ${h(l.address)}</div></td>
+     <td class="small">${h(l.jobType)}<div class="mute">${h(l.county)}</div></td><td>${statusPillL(l.status)}</td><td class="small mute">${h(l.dateReceived)}${taken.has(l.id) ? '<div style="color:var(--amber)">has a bid</div>' : ''}</td></tr>`).join('') || '<tr><td class="mute small">No leads match.</td></tr>'}</table></div>
+   <h3 style="font-size:15px;margin:14px 0 6px">…or add a new lead</h3>
+   <div class="row"><label>Customer *<input id="nlName" value="${h(window._lq || '')}"></label><label>Phone<input id="nlPhone"></label><label>Email<input id="nlEmail"></label></div>
+   <div class="row" style="margin-top:8px"><label style="flex:1;min-width:240px">Address<input id="nlAddr"></label><label>County<select id="nlCounty">${optList(LOPTS.counties, 'Pasco')}</select></label></div>
+   <div class="row" style="margin-top:8px"><label>Job type<select id="nlType">${optList(LOPTS.jobTypes)}</select></label><label>Channel (how they found you)<select id="nlSrc">${optList(LOPTS.channels)}</select></label>
+    <label>Estimate visit<input type="date" id="nlAppt"></label><button id="nlBtn" onclick="createLead(${bidId ? `'${bidId}'` : 'null'})">Add lead${bidId ? ' & link' : ' & start bid'}</button></div>`}
+   <div class="row" style="justify-content:space-between;margin-top:14px">${bidId ? '<span></span>' : `<button class="ghost sm" onclick="closeModal();startBid(null)">Start without a lead (link it before sending)</button>`}<button class="ghost" onclick="closeModal()">Cancel</button></div>`;
+}
+const statusPillL = st => `<span class="pill ${['Won', 'Deposit Received'].includes(st) ? 'g' : ['Did Not Move Forward', 'No Response', 'Expired'].includes(st) ? 'r' : st === 'Estimate Sent' ? 'b' : ''}">${h(st)}</span>`;
+function fillFromLead(b, l) {
+  const em = (String(l.contact).match(/[^\s@,;·]+@[^\s@,;·]+\.[^\s@,;·]+/) || [''])[0], ph = String(l.contact).replace(em, '').replace(/[·,;]/g, ' ').trim();
+  b.leadId = l.id; b.leadSync = null;
+  if (!b.customer) b.customer = l.customer; if (!b.phone) b.phone = l.phone || ph; if (!b.email) b.email = l.email || em; if (!b.address) b.address = l.address || '';
+  if (l.county && S.settings.countyMarkup[l.county] !== undefined) b.county = l.county; if (!b.title && l.jobType) b.title = l.jobType;
+}
+function useLead(lid, bidId) { const l = LEADS.find(x => x.id === lid); if (!l) return; closeModal();
+  if (bidId) { fillFromLead(bidOf(bidId), l); save(); render(); toast('Linked to ' + l.customer); } else startBid(l); }
+async function createLead(bidId) {
+  const v = id => ($('#' + id).value || '').trim(); if (!v('nlName')) return alert('Enter the customer name.');
+  const btn = $('#nlBtn'); btn.disabled = true; btn.textContent = 'Adding to the portal…';
+  try { const d = await api('/api/leads', { method: 'POST', body: JSON.stringify({ action: 'create', bidId, lead: { customer: v('nlName'), phone: v('nlPhone'), email: v('nlEmail'), address: v('nlAddr'), county: v('nlCounty'), jobType: v('nlType'), leadSource: v('nlSrc'), apptDate: v('nlAppt') } }) });
+    LEADS = null; window._lq = ''; useLeadObj(d.lead, bidId); toast('Lead added to the portal');
+  } catch (e) { btn.disabled = false; btn.textContent = 'Try again'; alert('Could not add the lead: ' + e.message); } }
+function useLeadObj(l, bidId) { closeModal(); if (bidId) { fillFromLead(bidOf(bidId), l); save(); render(); } else startBid(l); }
+function startBid(l) { const b = { id: uid('b'), createdAt: new Date().toISOString(), createdBy: me(), notes: [], projectNotes: '', date: today(), status: 'Draft', customer: '', phone: '', email: '', address: '', title: '', scope: '', rooms: [], lines: [], showLinePrices: false, roundTo: 0 };
+  if (l) fillFromLead(b, l); S.bids.push(b); save(); location.hash = '#/bid/' + b.id; }
+// Keep the portal lead in step with the bid: Sent / Won / Lost and the price.
+const leadErr = {};
+async function leadTick() {
+  if (!S || conflict) return; if (Date.now() - (window._lastEdit || 0) < 8000) return;
+  for (const b of S.bids) {
+    if (!b.leadId || b.status === 'Draft' || leadErr[b.id]) continue;
+    const want = { status: b.status, amount: Math.round(calcBid(b).price * 100) / 100 };
+    if (b.leadSync && b.leadSync.status === want.status && b.leadSync.amount === want.amount) continue;
+    try { const d = await api('/api/leads', { method: 'POST', body: JSON.stringify({ action: 'sync', leadId: b.leadId, bidId: b.id, status: want.status, amount: want.amount, sentDate: b.sentDate || '' }) });
+      b.leadSync = Object.assign(want, { at: new Date().toISOString(), portalStatus: d.lead && d.lead.status, jobId: d.jobId || '', note: d.note || '' });
+      if (d.createdJob) toast(`Job ${d.jobId} created in the portal for ${b.customer} — add a start date there.`, 8000);
+      save(); if (route().page === 'bid' && route().id === b.id) refreshBid();
+    } catch (e) { leadErr[b.id] = e.message; if (route().page === 'bid') refreshBid(); }
+  }
+}
+setInterval(leadTick, 10000);
+function leadBadge(b) {
+  if (!b.leadId) return `<div class="small" style="color:var(--amber)">⚠ Not linked to a portal lead <button class="sm" onclick="leadPicker('${b.id}')">Link to lead</button></div>`;
+  const x = b.leadSync, link = leadLink(b.leadId);
+  return `<div class="small mute">Portal lead${link ? ` <a href="${h(link)}" target="_blank" rel="noopener">open ↗</a>` : ''}${x ? ` · ${statusPillL(x.portalStatus || '')}${x.jobId ? ' · job <b>' + h(x.jobId) + '</b>' : ''} · updated ${h(when(x.at))}` : b.status === 'Draft' ? ' · updates when you mark the bid Sent' : ' · waiting to update…'}
+   ${leadErr[b.id] ? `<span style="color:var(--red)">Portal update failed: ${h(leadErr[b.id])}</span> <button class="sm ghost" onclick="delete leadErr['${b.id}'];leadTick()">Retry</button>` : ''}${x && x.note ? `<div style="color:var(--amber)">${h(x.note)}</div>` : ''}
+   <button class="sm ghost" onclick="leadPicker('${b.id}')">Change</button></div>`;
+}
+
+// ---------- BIDS ----------
+function pgBids() {
+  const f = S._bidFilter || 'open';
+  const list = S.bids.filter(b => f === 'all' || (f === 'open' ? ['Draft', 'Sent'].includes(b.status) : b.status === f)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const won = S.bids.filter(b => b.status === 'Won'), decided = S.bids.filter(b => ['Won', 'Lost'].includes(b.status));
+  const openVal = S.bids.filter(b => b.status === 'Sent').reduce((s, b) => s + calcBid(b).price, 0);
+  $('#page').innerHTML = `<h1>Bids</h1>
+  <div class="kpis"><div class="kpi"><div class="l">Out for decision</div><div class="v">${money0(openVal)}</div></div>
+  <div class="kpi"><div class="l">Close rate</div><div class="v">${decided.length ? pct(won.length / decided.length) : '—'}</div></div>
+  <div class="kpi"><div class="l">Price list items</div><div class="v">${S.items.length}</div></div>
+  <div class="kpi"><div class="l">Won jobs with actuals</div><div class="v">${won.filter(b => b.actual && b.actual.done).length} / ${won.length}</div></div></div>
+  <div class="row" style="margin-bottom:12px"><button onclick="newBid()">+ New bid</button>
+  ${['open', 'Draft', 'Sent', 'Won', 'Lost', 'all'].map(x => `<button class="sm ${f === x ? '' : 'ghost'}" onclick="S._bidFilter='${x}';render()">${x === 'open' ? 'Open' : x === 'all' ? 'Everything' : x}</button>`).join('')}</div>
+  <div class="card" style="padding:0"><table><tr><th>Created</th><th>Customer</th><th>Address</th><th>Status</th><th class="r">Price</th><th class="r">Margin</th><th class="r">Man-days</th><th></th></tr>
+  ${list.map(b => { const T = calcBid(b); return `<tr class="click" onclick="location.hash='#/bid/${b.id}'"><td>${h(String(b.createdAt || b.date).slice(0, 10))}</td><td>${h(b.customer) || '<span class="mute">(no name)</span>'}<div class="small mute">${h(b.title)}</div></td><td class="small">${h(b.address)}<div class="mute">${h(b.email)}</div></td>
+    <td>${statusPill(b.status)}${!b.leadId ? ' <span class="pill a">no lead</span>' : ''}${T.unpriced ? ' <span class="pill r">' + T.unpriced + ' unpriced</span>' : ''}</td><td class="r">${money0(T.price)}</td><td class="r">${pct(T.margin)}</td><td class="r">${T.manDays.toFixed(1)}</td>
+    <td class="r"><button class="sm ghost" onclick="event.stopPropagation();dupBid('${b.id}')">Copy</button></td></tr>`; }).join('') || '<tr><td colspan="8" class="mute">No bids here yet.</td></tr>'}</table></div>`;
+}
+const statusPill = s => `<span class="pill ${{Draft: '', Sent: 'b', Won: 'g', Lost: 'r'}[s] || ''}">${h(s)}</span>`;
+function newBid() { if (!window._noLeadPicker) return leadPicker(null); const b = { id: uid('b'), createdAt: new Date().toISOString(), createdBy: me(), notes: [], projectNotes: '', date: today(), status: 'Draft', customer: '', phone: '', email: '', address: '', title: '', scope: '', rooms: [], lines: [], showLinePrices: false, roundTo: 0 }; S.bids.push(b); save(); location.hash = '#/bid/' + b.id; }
+function dupBid(id) { const o = S.bids.find(b => b.id === id); const b = JSON.parse(JSON.stringify(o)); b.id = uid('b'); b.date = today(); b.status = 'Draft'; b.createdAt = new Date().toISOString(); b.createdBy = me(); b.notes = []; b.title = (b.title || '') + ' (copy)'; delete b.actual;
+  const map = {}; b.rooms.forEach(r => { const n = uid('r'); map[r.id] = n; r.id = n; }); b.lines.forEach(l => { l.id = uid('l'); if (l.roomId) l.roomId = map[l.roomId]; });
+  S.bids.push(b); save(); location.hash = '#/bid/' + b.id; }
+const bidOf = id => S.bids.find(b => b.id === id);
+function setB(id, f, v) { const b = bidOf(id);
+  if (f === 'status' && v !== 'Draft' && !b.leadId) { alert('Link this bid to a portal lead before marking it ' + v + '.'); refreshBid(); return leadPicker(id); }
+  if (f === 'status' && v === 'Sent' && !b.sentDate) b.sentDate = today();
+  if (f === 'status') delete leadErr[id];
+  b[f] = v; save(); refreshBid(); }
+function refreshBid() { const y = window.scrollY; render(); window.scrollTo(0, y); }
+function setRoom(bid, rid, f, v) { const r = bidOf(bid).rooms.find(x => x.id === rid); r[f] = v; save(); refreshBid(); }
+function addRoom(bid) { const b = bidOf(bid); b.rooms.push({ id: uid('r'), name: 'Room ' + (b.rooms.length + 1), L: '', W: '', H: '8', deduct: '' }); save(); refreshBid(); }
+function delRoom(bid, rid) { const b = bidOf(bid); const used = b.lines.filter(l => l.roomId === rid).length;
+  if (!confirm(used ? `Delete this room and its ${used} line(s)? No undo.` : 'Delete this room?')) return; b.rooms = b.rooms.filter(r => r.id !== rid); b.lines = b.lines.filter(l => l.roomId !== rid); save(); refreshBid(); }
+function setLine(bid, lid, f, v) { const l = bidOf(bid).lines.find(x => x.id === lid); l[f] = v; if (f === 'itemId') { const it = item(v); if (it && it.defaultQtyFrom) l.qtyFrom = it.defaultQtyFrom; } save(); refreshBid(); }
+function addLine(bid, roomId, kind) { const b = bidOf(bid); b.lines.push(kind === 'lump' ? { id: uid('l'), kind: 'lump', roomId: roomId || '', desc: '', cat: 'Subcontractor', cost: '' } : { id: uid('l'), kind: 'item', roomId: roomId || '', itemId: '', qtyFrom: 'manual', qty: '' }); save(); refreshBid(); }
+function delLine(bid, lid) { const b = bidOf(bid); b.lines = b.lines.filter(l => l.id !== lid); save(); refreshBid(); }
+function moveLine(bid, lid, d) { const b = bidOf(bid), i = b.lines.findIndex(l => l.id === lid), j = i + d; if (j < 0 || j >= b.lines.length) return; [b.lines[i], b.lines[j]] = [b.lines[j], b.lines[i]]; save(); refreshBid(); }
+function delBid(id) { if (!confirm('Delete this bid for good? No undo — your last export is the only way back.')) return; S.bids = S.bids.filter(b => b.id !== id); save(); location.hash = '#/bids'; }
+
+function itemOptions(sel) {
+  const byCat = {}; S.items.forEach(i => (byCat[i.cat || 'Misc'] = byCat[i.cat || 'Misc'] || []).push(i));
+  return `<option value="">— pick an item —</option>` + Object.keys(byCat).sort().map(c => `<optgroup label="${h(c)}">${byCat[c].sort((a, b) => a.name.localeCompare(b.name)).map(i => `<option value="${i.id}" ${i.id === sel ? 'selected' : ''}>${h(i.name)} (${h(i.unit)})</option>`).join('')}</optgroup>`).join('');
+}
+function setExtra(bid, eid, k, v) { const e = bidOf(bid).extras.find(x => x.id === eid); e[k] = v; save(); refreshBid(); }
+function delExtra(bid, eid) { const b = bidOf(bid); b.extras = b.extras.filter(x => x.id !== eid); save(); refreshBid(); }
+function addExtra(bid, idx) { const b = bidOf(bid), p = idx !== '' && idx != null ? S.settings.extraPresets[+idx] : { name: 'Additional charge', mode: 'pct', amount: 10, show: false };
+  if (!p) return; (b.extras = b.extras || []).push(Object.assign({ id: uid('e') }, JSON.parse(JSON.stringify(p)))); delete b.handlingPct; save(); refreshBid(); }
+function setPreset(i, k, v) { S.settings.extraPresets[i][k] = v; save(); }
+function addPreset() { S.settings.extraPresets.push({ name: 'New charge', mode: 'pct', amount: 10, show: false }); save(); pgSettings(); }
+function delPreset(i) { S.settings.extraPresets.splice(i, 1); save(); pgSettings(); }
+function priceInput(b, l, c) {
+  const ov = l.priceOverride !== undefined && l.priceOverride !== '';
+  return `<input class="n" style="${ov ? 'border-color:var(--amber)' : ''}" value="${ov ? h(l.priceOverride) : ''}" placeholder="${c.price.toFixed(2)}" title="Type a price to override the calculation; clear it to go back" onchange="setLine('${b.id}','${l.id}','priceOverride',this.value)">
+   <div class="small" style="color:${c.price < c.cost - .005 ? 'var(--red)' : 'var(--mute)'}">${c.price ? pct((c.price - c.cost) / c.price) : ''}${ov ? ' · typed' : ''}</div>`;
+}
+function linesTable(b, T, roomId) {
+  const rows = b.lines.map((l, i) => [l, T.lines[i]]).filter(([l]) => (l.roomId || '') === roomId);
+  const room = b.rooms.find(r => r.id === roomId);
+  return `<table><tr><th>Item</th><th>Qty from</th><th class="r">Qty</th><th class="r">Waste</th><th class="r">Mat $/unit</th><th class="r">Hrs/unit</th><th class="r">Material</th><th class="r">Labor+OH</th><th class="r">Cost</th><th class="r">Price</th><th></th></tr>
+  ${rows.map(([l, c]) => {
+    if (l.kind === 'lump') return `<tr><td colspan="2"><select onchange="setLine('${b.id}','${l.id}','cat',this.value)">${LUMP_CATS.map(x => `<option ${x === l.cat ? 'selected' : ''}>${x}</option>`).join('')}</select>
+      <input style="width:55%" placeholder="Description (shows on proposal)" value="${h(l.desc)}" onchange="setLine('${b.id}','${l.id}','desc',this.value)"></td>
+      <td colspan="4" class="small">${l.permit ? `<button class="sm" onclick="permitModal('${b.id}','${l.id}')">Permit calculator · ${h(l.permit.county)}</button>${l.costOverride !== undefined && l.costOverride !== '' ? ' <span class="pill a">fee typed in</span>' : ''}` : '<span class="mute">Lump sum — no labor hours</span>'}</td><td></td><td></td>
+      <td class="r">${l.permit ? money(c.cost) : `<input class="n" value="${h(l.cost)}" placeholder="$ cost" onchange="setLine('${b.id}','${l.id}','cost',this.value)">`}</td>
+      <td class="r">${priceInput(b, l, c)}</td>
+      <td class="r" style="white-space:nowrap"><button class="sm ghost" onclick="moveLine('${b.id}','${l.id}',-1)">↑</button><button class="sm danger" onclick="delLine('${b.id}','${l.id}')">✕</button></td></tr>`;
+    const it = item(l.itemId);
+    const flag = !l.itemId ? '' : !c.priced ? ' <span class="pill r">no price</span>' : c.stale ? ' <span class="pill a" title="Price older than ' + S.settings.staleDays + ' days">old price</span>' : '';
+    return `<tr><td><select style="max-width:240px" onchange="setLine('${b.id}','${l.id}','itemId',this.value)">${itemOptions(l.itemId)}</select>${flag}
+      ${it ? `<div class="small mute"><a href="#/item/${it.id}">${h(priceInfo(it).src || 'no price yet')}</a></div>` : ''}
+      <input class="small" style="width:240px;margin-top:3px;padding:3px 6px" placeholder="Proposal wording (blank = ${h(it ? (it.propText || 'item name') : 'item name')})" value="${h(l.propText || '')}" onchange="setLine('${b.id}','${l.id}','propText',this.value)"></td>
+      <td><select onchange="setLine('${b.id}','${l.id}','qtyFrom',this.value)">${Object.entries(QTY_FROM).filter(([k]) => k === 'manual' || b.rooms.length).map(([k, v]) => `<option value="${k}" ${k === (l.qtyFrom || 'manual') ? 'selected' : ''}>${v}${k !== 'manual' && !room ? ' (all rooms)' : ''}</option>`).join('')}</select></td>
+      <td class="r">${(l.qtyFrom || 'manual') === 'manual' ? `<input class="s" value="${h(l.qty)}" onchange="setLine('${b.id}','${l.id}','qty',this.value)">` : q2(c.qty)} <span class="small mute">${h(it ? it.unit : '')}</span></td>
+      <td class="r"><input class="s" value="${h(l.waste ?? '')}" placeholder="${h(it ? it.waste || 0 : '')}%" onchange="setLine('${b.id}','${l.id}','waste',this.value)"></td>
+      <td class="r"><input class="s" value="${h(l.matCost ?? '')}" placeholder="${c.unitCost ? c.unitCost.toFixed(2) : '0'}" title="Leave blank to use the price list" onchange="setLine('${b.id}','${l.id}','matCost',this.value)"></td>
+      <td class="r"><input class="s" value="${h(l.hrsPerUnit ?? '')}" placeholder="${it ? (it.hrsPerUnit || 0) : ''}" onchange="setLine('${b.id}','${l.id}','hrsPerUnit',this.value)"></td>
+      <td class="r">${money(c.mat + c.tax)}</td><td class="r">${money(c.labor + c.oh)}<div class="small mute">${q2(c.hrs)} h</div></td><td class="r">${money(c.cost)}</td><td class="r">${priceInput(b, l, c)}</td>
+      <td class="r" style="white-space:nowrap"><button class="sm ghost" onclick="moveLine('${b.id}','${l.id}',-1)">↑</button><button class="sm danger" onclick="delLine('${b.id}','${l.id}')">✕</button></td></tr>`;
+  }).join('') || '<tr><td colspan="11" class="mute small">No lines yet.</td></tr>'}
+  </table><div class="row" style="margin-top:8px"><button class="sm" onclick="addLine('${b.id}','${roomId}','item')">+ Price-list item</button><button class="sm ghost" onclick="addLine('${b.id}','${roomId}','lump')">+ Sub / lump sum</button>${roomId ? '' : `<button class="sm ghost" onclick="addPermit('${b.id}')">+ Permit (calculated)</button>`}</div>`;
+}
+function pgBid(id) {
+  const b = bidOf(id); if (!b) { $('#page').innerHTML = '<p>Bid not found. <a href="#/bids">Back</a></p>'; return; }
+  const T = calcBid(b), st = S.settings;
+  $('#page').innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:10px"><div><h1 style="margin:0">${h(b.customer || 'New bid')} ${statusPill(b.status)}</h1><div class="small mute">Created ${h(when(b.createdAt) || b.date)}${b.createdBy ? ' by ' + h(b.createdBy) : ''}</div>${driveBadge(b)}${leadBadge(b)}</div>
+  <div class="row"><a href="#/proposal/${b.id}"><button>Proposal / print</button></a><button class="ghost" onclick="dupBid('${b.id}')">Copy</button><button class="danger" onclick="delBid('${b.id}')">Delete</button></div></div>
+  ${T.unpriced || T.stale ? `<div class="card" style="border-color:#7a6024">${T.unpriced ? `⚠ ${T.unpriced} line(s) have no material price — they're counted at $0. ` : ''}${T.stale ? `${T.stale} line(s) use a price older than ${st.staleDays} days — get a fresh quote before sending.` : ''}</div>` : ''}
+  <div class="kpis"><div class="kpi"><div class="l">Price to customer${T.finalOverride ? ' (typed in)' : ''}</div><div class="v">${money0(T.price)}</div>${T.finalOverride ? `<div class="small mute">calculated ${money0(T.calcPrice)}</div>` : ''}</div>
+  <div class="kpi"><div class="l">Your total cost</div><div class="v">${money0(T.cost)}</div></div>
+  <div class="kpi"><div class="l">Profit · margin</div><div class="v">${money0(T.profit)} · ${pct(T.margin)}</div><div class="small mute">markup on cost ${pct(T.markup)}</div></div>
+  <div class="kpi"><div class="l">Labor</div><div class="v">${q2(T.hrs)} h</div><div class="small mute">${T.manDays.toFixed(1)} man-days · ${(T.manDays / 2).toFixed(1)} crew-days (2-man)</div></div></div>
+  <div class="card"><div class="row">
+   <label>Customer<input value="${h(b.customer)}" onchange="setB('${b.id}','customer',this.value)"></label>
+   <label>Phone<input value="${h(b.phone)}" onchange="setB('${b.id}','phone',this.value)"></label>
+   <label>Email<input value="${h(b.email)}" onchange="setB('${b.id}','email',this.value)"></label>
+   <label style="flex:1;min-width:220px">Job address<input value="${h(b.address)}" onchange="setB('${b.id}','address',this.value)"></label></div>
+   <div class="row" style="margin-top:10px"><label style="flex:1;min-width:220px">Job title<input value="${h(b.title)}" placeholder="e.g. Hall bath remodel" onchange="setB('${b.id}','title',this.value)"></label>
+   <label>County<select onchange="setB('${b.id}','county',this.value)">${Object.keys(st.countyMarkup).map(k => `<option ${k === (b.county || 'Pasco') ? 'selected' : ''}>${h(k)}</option>`).join('')}</select></label>
+   <label>Date<input type="date" value="${h(b.date)}" onchange="setB('${b.id}','date',this.value)"></label>
+   <label>Status<select onchange="setB('${b.id}','status',this.value)">${['Draft', 'Sent', 'Won', 'Lost'].map(s => `<option ${s === b.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>
+</div>
+  <div class="grid2"><div class="card"><h2 style="margin-top:0">Project notes <span class="small mute">— internal, never on the proposal</span></h2>
+   <textarea style="min-height:170px" placeholder="What you saw on site: measurements, conditions, what the customer wants, access, materials they picked, anything to price…" onchange="setB('${b.id}','projectNotes',this.value)">${h(b.projectNotes || '')}</textarea>
+   <div class="row" style="margin-top:6px"><button class="sm ghost" onclick="if(!bidOf('${b.id}').scope||confirm('Replace the proposal scope with these notes?')){setB('${b.id}','scope',bidOf('${b.id}').projectNotes||'')}">Copy into the proposal scope ↓</button></div></div>
+   <div class="card"><h2 style="margin-top:0">Notes</h2>
+   <div class="row"><textarea id="nn-${b.id}" style="min-height:50px;flex:1" placeholder="Call log, customer requests, follow-ups… (dated and signed automatically)"></textarea><button class="sm" onclick="addNote('${b.id}')">Add</button></div>
+   ${!me() ? '<p class="small" style="color:var(--amber)">Notes are signed with your name — <a href="#/settings">set it in Settings</a>.</p>' : ''}
+   <div style="max-height:220px;overflow:auto;margin-top:8px">${(b.notes || []).map(n => `<div style="border-bottom:1px solid var(--line);padding:6px 0"><span class="small mute">${h(when(n.at))}${n.by ? ' · ' + h(n.by) : ''}</span> <button class="sm danger" style="float:right;padding:0 6px" onclick="delNote('${b.id}','${n.id}')">✕</button><div style="white-space:pre-wrap">${h(n.text)}</div></div>`).join('') || '<p class="small mute">No notes yet.</p>'}</div></div></div>
+  <div class="card"><h2 style="margin-top:0">Scope of work <span class="small mute">— prints on the proposal</span></h2>
+   <textarea style="min-height:110px" placeholder="What the customer is buying, in plain words." onchange="setB('${b.id}','scope',this.value)">${h(b.scope)}</textarea></div>
+
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Rooms &amp; measurements</h2><button class="sm" onclick="addRoom('${b.id}')">+ Room</button></div>
+  <table><tr><th>Room</th><th class="r">Length ft</th><th class="r">Width ft</th><th class="r">Height ft</th><th class="r">Openings SF</th><th class="r">Floor SF</th><th class="r">Wall SF</th><th class="r">Perim LF</th><th></th></tr>
+  ${b.rooms.map(r => { const m = roomM(r); return `<tr><td><input value="${h(r.name)}" onchange="setRoom('${b.id}','${r.id}','name',this.value)"></td>
+   ${['L', 'W', 'H', 'deduct'].map(f => `<td class="r"><input class="s" value="${h(r[f])}" ${f === 'deduct' ? 'title="Doors/windows to subtract from walls — a door is ~20 SF, a window ~15 SF"' : ''} onchange="setRoom('${b.id}','${r.id}','${f}',this.value)"></td>`).join('')}
+   <td class="r">${q2(m.floor)}</td><td class="r">${q2(m.walls)}</td><td class="r">${q2(m.perim)}</td><td class="r"><button class="sm danger" onclick="delRoom('${b.id}','${r.id}')">✕</button></td></tr>`; }).join('') || '<tr><td colspan="9" class="mute small">Add rooms to have floor, wall and trim quantities worked out for you — or skip rooms and type quantities in.</td></tr>'}</table></div>
+
+  ${b.rooms.map(r => `<div class="card"><h2 style="margin-top:0">${h(r.name)}</h2>${linesTable(b, T, r.id)}</div>`).join('')}
+  <div class="card"><h2 style="margin-top:0">${b.rooms.length ? 'Whole job (not tied to one room)' : 'Line items'}</h2>${linesTable(b, T, '')}</div>
+
+  <div class="grid2"><div class="card"><h2 style="margin-top:0">Pricing for this bid</h2>
+   <label class="small mute">How the price is set<br><select onchange="setB('${b.id}','priceMode',this.value)">${Object.entries(PMODES).map(([k, v]) => `<option value="${k}" ${k === T.mode ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+   <div class="row" style="margin-top:10px">
+   ${T.mode === 'margin' ? `<label>Margin %<input class="s" value="${h(b.marginPct ?? '')}" placeholder="${st.marginPct}" onchange="setB('${b.id}','marginPct',this.value)"></label>` :
+     [['muMat', 'Materials markup %'], ['muLabor', 'Labor markup %'], ['muOH', 'Overhead markup %'], ['muSub', 'Subs / lump markup %']].map(([k, n]) => `<label>${n}<input class="s" value="${h(b[k] ?? '')}" placeholder="${st[k]}" onchange="setB('${b.id}','${k}',this.value)"></label>`).join('')}
+   <label>Crew wage $/h<input class="s" value="${h(b.wage ?? '')}" placeholder="${st.wage}" onchange="setB('${b.id}','wage',this.value)"></label>
+   <label>Overhead $/man-h<input class="s" value="${h(b.ohPerHr ?? '')}" placeholder="${st.ohPerHr}" onchange="setB('${b.id}','ohPerHr',this.value)"></label>
+   <label>Material tax %<input class="s" value="${h(b.taxPct ?? '')}" placeholder="${st.taxPct}" onchange="setB('${b.id}','taxPct',this.value)"></label>
+   <label>Final price $ (blank = calculated)<input class="n" style="${b.finalPrice ? 'border-color:var(--amber)' : ''}" value="${h(b.finalPrice ?? '')}" placeholder="${Math.round(T.calcPrice)}" onchange="setB('${b.id}','finalPrice',this.value)"></label>
+   <label>Permit markup %<input class="s" value="${h(b.muPermit ?? '')}" placeholder="${st.muPermit}" onchange="setB('${b.id}','muPermit',this.value)"></label>
+   <label>Minimum job $<input class="n" value="${h(b.minJob ?? '')}" placeholder="${num(st.minJob)}" onchange="setB('${b.id}','minJob',this.value)"></label></div>
+   <div style="margin-top:10px;padding:10px;border:1px dashed var(--line);border-radius:8px"><b>Extra charges</b> <span class="small mute">— for jobs that will take more of your time</span>
+   <table style="margin-top:6px">${T.extras.map(({ e, amt }) => `<tr><td><input style="width:230px" value="${h(e.name)}" onchange="setExtra('${b.id}','${e.id}','name',this.value)"></td>
+     <td><input class="s" value="${h(e.amount)}" onchange="setExtra('${b.id}','${e.id}','amount',this.value)"><select onchange="setExtra('${b.id}','${e.id}','mode',this.value)"><option value="pct">% of job</option><option value="flat" ${e.mode === 'flat' ? 'selected' : ''}>$ flat</option></select></td>
+     <td><select onchange="setExtra('${b.id}','${e.id}','show',this.value==='1')"><option value="">Built into prices</option><option value="1" ${e.show ? 'selected' : ''}>Own line on proposal</option></select></td>
+     <td class="r">${money(amt)}</td><td><button class="sm danger" onclick="delExtra('${b.id}','${e.id}')">✕</button></td></tr>`).join('') || '<tr><td class="small mute">None on this bid.</td></tr>'}</table>
+   <div class="row" style="margin-top:6px"><select id="xp-${b.id}"><option value="">+ Add from presets…</option>${(st.extraPresets || []).map((x, i) => `<option value="${i}">${h(x.name)} (${x.mode === 'flat' ? '$' + h(x.amount) : h(x.amount) + '%'})</option>`).join('')}</select>
+   <button class="sm" onclick="addExtra('${b.id}',document.getElementById('xp-${b.id}').value)">Add</button><button class="sm ghost" onclick="addExtra('${b.id}','')">+ Blank charge</button>
+   <a class="small" href="#/settings">Edit presets</a></div></div>
+   <label>Round price up to<select onchange="setB('${b.id}','roundTo',this.value)">${[0, 10, 50, 100].map(x => `<option value="${x}" ${num(b.roundTo) === x ? 'selected' : ''}>${x ? '$' + x : 'no rounding'}</option>`).join('')}</select></label></div>
+   <p class="small mute">Blank boxes use Settings. ${T.mode === 'margin' ? 'Margin is profit as a share of the <b>price</b>: 25% margin = 33.3% markup.' : T.mode === 'markup' ? 'Markup is added on top of <b>cost</b>: 33.3% markup = 25% margin. Materials markup applies to materials + tax. Overhead is already a real cost at $/man-hour — marking it up adds profit, not coverage.' : 'Lines use the item\'s customer price per unit (installed). Items without one fall back to the separate markups.'}</p>
+   ${(T.mode !== 'margin' || T.overrides || T.finalOverride) && T.margin < bidV(b, 'marginPct') / 100 - 0.0005 ? `<p class="small" style="color:var(--amber)">This bid works out to a ${pct(T.margin)} margin — below your ${bidV(b, 'marginPct')}% target.</p>` : ''}
+   ${T.minAdj ? `<p class="small" style="color:var(--amber)">Minimum job charge applies — raised the price by ${money(T.minAdj)} to ${money0(T.minJob)}. On the proposal it's spread across the lines.</p>` : ''}
+   ${T.overrides ? `<p class="small" style="color:var(--amber)">${T.overrides} line price(s) typed in by hand.</p>` : ''}${T.finalOverride ? `<p class="small" style="color:var(--amber)">Final price typed in — ${T.price >= T.calcPrice ? money0(T.price - T.calcPrice) + ' above' : money0(T.calcPrice - T.price) + ' below'} the calculated price. Margin now ${pct(T.margin)}.</p>` : ''}
+   ${T.losing ? `<p class="small" style="color:var(--red)">${T.losing} line(s) are priced below cost.</p>` : ''}${T.noSell ? `<p class="small" style="color:var(--amber)">${T.noSell} item(s) have no customer price set — priced with markups instead.</p>` : ''}</div>
+   <div class="card"><h2 style="margin-top:0">Cost build-up</h2><table>
+   <tr><td>Materials (with waste)</td><td class="r">${money(T.mat)}</td></tr><tr><td>Sales tax on materials</td><td class="r">${money(T.tax)}</td></tr>
+   <tr><td>Labor (${q2(T.hrs)} h)</td><td class="r">${money(T.labor)}</td></tr><tr><td>Overhead (by man-hour)</td><td class="r">${money(T.oh)}</td></tr>
+   <tr><td>Subs / permits / lump sums</td><td class="r">${money(T.lump)}</td></tr><tr><td><b>Total cost</b></td><td class="r"><b>${money(T.cost)}</b></td></tr>
+   ${T.extras.map(({ e, amt }) => `<tr><td>${h(e.name)} ${e.mode === 'flat' ? '' : '(' + h(e.amount) + '%)'}${e.show ? '' : ' <span class="small mute">built in</span>'}</td><td class="r">${money(amt)}</td></tr>`).join('')}${T.minAdj ? `<tr><td>Minimum job charge top-up</td><td class="r">${money(T.minAdj)}</td></tr>` : ''}
+   <tr><td>Profit</td><td class="r">${money(T.profit)}</td></tr><tr><td><b>Price</b></td><td class="r"><b>${money(T.price)}</b></td></tr></table>
+   ${T.split ? `<h3 style="font-size:14px;margin:14px 0 4px">What the customer pays, by part</h3><table><tr><th></th><th class="r">Cost</th><th class="r">Markup</th><th class="r">Customer</th><th class="r">Margin</th></tr>
+    ${[['Materials + tax', T.mat + T.tax, T.mu.mat, T.split.mat], ['Labor', T.labor, T.mu.labor, T.split.labor], ['Overhead', T.oh, T.mu.oh, T.split.oh], ['Subs / lump sums', T.lump - T.split.permCost, T.mu.sub, T.split.sub], ['Permits', T.split.permCost, bidV(b, 'muPermit') / 100, T.split.permit]].map(([n, c, k, p]) => `<tr><td>${n}</td><td class="r">${money(c)}</td><td class="r">${(k * 100).toFixed(1)}%</td><td class="r">${money(p)}</td><td class="r">${p ? pct((p - c) / p) : '—'}</td></tr>`).join('')}</table>` : ''}
+   ${T.lump && !T.hrs ? '' : ''}${T.lump > 0 ? '<p class="small mute">Lump-sum lines carry no overhead — if a sub job still costs you office time, add it as a lump line.</p>' : ''}</div></div>
+  ${b.status === 'Won' ? actualCard(b, T) : '<p class="small mute">When this bid is marked Won, a "Bid vs. actual" section appears here so the job can correct your price list.</p>'}`;
+}
+
+// ---------- bid vs actual ----------
+function actualCard(b, T) {
+  const a = b.actual || {}, set = (f) => `onchange="setActual('${b.id}','${f}',this.value)"`;
+  const am = num(a.materials), ah = num(a.hours), al = num(a.laborCost) || ah * (num(b.wage) || num(S.settings.wage)), as = num(a.subs);
+  const aoh = ah * (b.ohPerHr !== undefined && b.ohPerHr !== '' ? num(b.ohPerHr) : num(S.settings.ohPerHr));
+  const ac = am + al + aoh + as, price = num(a.finalPrice) || T.price;
+  const row = (n, bid, act) => { const d = act - bid; return `<tr><td>${n}</td><td class="r">${money(bid)}</td><td class="r">${money(act)}</td><td class="r" style="color:${d > 0 ? 'var(--red)' : 'var(--green)'}">${d > 0 ? '+' : ''}${money(d)} ${bid ? '(' + (d / bid * 100).toFixed(0) + '%)' : ''}</td></tr>`; };
+  const f = T.hrs && ah ? ah / T.hrs : 0;
+  return `<div class="card"><h2 style="margin-top:0">Bid vs. actual</h2><p class="small mute">Fill in once the job is done — totals from the 2027 portal's job costing.</p>
+  <div class="row"><label>Materials $ (incl. tax)<input class="n" value="${h(a.materials ?? '')}" ${set('materials')}></label><label>Labor hours<input class="n" value="${h(a.hours ?? '')}" ${set('hours')}></label>
+  <label>Labor $ (blank = hours × wage)<input class="n" value="${h(a.laborCost ?? '')}" ${set('laborCost')}></label><label>Subs / other $<input class="n" value="${h(a.subs ?? '')}" ${set('subs')}></label>
+  <label>Final contract $ (with change orders)<input class="n" value="${h(a.finalPrice ?? '')}" placeholder="${Math.round(T.price)}" ${set('finalPrice')}></label>
+  <label><span>Done</span><input type="checkbox" ${a.done ? 'checked' : ''} onchange="setActual('${b.id}','done',this.checked)"></label></div>
+  ${am || ah ? `<table style="margin-top:12px"><tr><th></th><th class="r">Bid</th><th class="r">Actual</th><th class="r">Difference</th></tr>
+   ${row('Materials', T.mat + T.tax, am)}${row('Labor', T.labor, al)}${row('Overhead', T.oh, aoh)}${row('Subs / other', T.lump, as)}${row('Total cost', T.cost, ac)}
+   <tr><td><b>Margin</b></td><td class="r">${pct(T.margin)}</td><td class="r"><b>${pct(price ? (price - ac) / price : 0)}</b></td><td></td></tr></table>
+   ${f ? `<p>Labor ran <b>${q2(ah)} h vs ${q2(T.hrs)} h bid</b> (${(f * 100).toFixed(0)}%). ${Math.abs(f - 1) > .1 ? `<button class="sm" onclick="nudgeHours('${b.id}',${f})">Move the hours/unit on this bid's items halfway toward actual</button><br><span class="small mute">Halfway, not all the way — one job can be unusual (bad access, a helper out). After a few jobs the numbers settle.</span>` : 'Close to the bid — no change needed.'}</p>` : ''}` : ''}</div>`;
+}
+function setActual(id, f, v) { const b = bidOf(id); b.actual = b.actual || {}; b.actual[f] = v; save(); refreshBid(); }
+function nudgeHours(id, f) {
+  const b = bidOf(id), ids = [...new Set(b.lines.filter(l => l.kind !== 'lump' && l.itemId && !(l.hrsPerUnit !== undefined && l.hrsPerUnit !== '')).map(l => l.itemId))];
+  const its = ids.map(item).filter(i => i && num(i.hrsPerUnit));
+  if (!its.length) return alert('No price-list items on this bid have hours/unit set.');
+  const nf = 1 + (f - 1) / 2;
+  if (!confirm(`Change hours/unit on ${its.length} item(s) by ×${nf.toFixed(2)}?\n\n` + its.map(i => `${i.name}: ${i.hrsPerUnit} → ${(num(i.hrsPerUnit) * nf).toFixed(3)}`).join('\n'))) return;
+  its.forEach(i => { (i.hrsLog = i.hrsLog || []).push({ date: today(), from: num(i.hrsPerUnit), to: +(num(i.hrsPerUnit) * nf).toFixed(4), bid: b.customer }); i.hrsPerUnit = +(num(i.hrsPerUnit) * nf).toFixed(4); });
+  b.actual.nudged = today(); save(); refreshBid(); toast('Price list hours updated.');
+}
+
+// ---------- PROPOSAL ----------
+function pgProposal(id) {
+  const b = bidOf(id); if (!b) return; const T = calcBid(b), st = S.settings;
+  const groups = [...b.rooms.map(r => ({ id: r.id, name: r.name })), { id: '', name: b.rooms.length ? 'General' : 'Work included' }];
+  const shownH = T.shownExtras, factor = T.sum ? (T.price - shownH) / T.sum : 1;  // spreads rounding/minimum/hidden handling into line prices so they add up
+  $('#page').innerHTML = `<div class="noprint row" style="margin-bottom:12px"><a href="#/bid/${b.id}"><button class="ghost">← Back to bid</button></a><button onclick="window.print()">Print / save PDF</button>
+   <label class="row" style="align-items:center;gap:6px"><input type="checkbox" ${b.showLinePrices ? 'checked' : ''} onchange="bidOf('${b.id}').showLinePrices=this.checked;save();render()"> show a price per section</label>
+   ${b.status === 'Draft' ? `<button class="ghost" onclick="setB('${b.id}','status','Sent');if(bidOf('${b.id}').status==='Sent'){toast('Marked Sent');location.hash='#/proposal/${b.id}'}">Mark as Sent</button>` : ''}</div>
+  <div class="prop"><table style="border:0"><tr><td style="border:0"><h1>${h(st.company)}</h1><div>${h(st.address)}</div><div>${h(st.phone)} ${h(st.email)}</div><div style="font-size:12px">License ${h(st.licenses)}</div></td>
+   <td style="border:0;text-align:right"><div style="font-size:20px;font-weight:700">PROPOSAL</div><div>Date: ${h(b.date)}</div></td></tr></table>
+  <p><b>Prepared for:</b> ${h(b.customer)}<br>${h(b.address)}<br>${h(b.phone)} ${h(b.email)}</p>
+  ${b.title ? `<h3>${h(b.title)}</h3>` : ''}${b.scope ? `<p style="white-space:pre-wrap">${h(b.scope)}</p>` : ''}
+  <table>${groups.map(g => { const rows = b.lines.map((l, i) => [l, T.lines[i]]).filter(([l]) => (l.roomId || '') === g.id); if (!rows.length) return '';
+    const sec = rows.reduce((s, [, c]) => s + c.price * factor, 0);
+    return `<tr class="sec"><td>${h(g.name)}</td><td style="text-align:right">${b.showLinePrices ? money(sec) : ''}</td></tr>` + rows.map(([l, c]) => { const it = item(l.itemId);
+      const txt = l.kind === 'lump' ? (l.propText || l.desc || l.cat) : (l.propText || (it && (it.propText || it.name)) || '');
+      const qty = l.kind === 'lump' || !it || ['LS'].includes(it.unit) ? '' : ` — ${q2(c.qty)} ${h(it.unit)}`;
+      return `<tr><td colspan="2" style="padding-left:20px">${h(txt)}${qty}</td></tr>`; }).join(''); }).join('')}
+   ${T.extras.filter(x => x.e.show && x.amt).map(x => `<tr class="sec"><td>${h(x.e.name)}</td><td style="text-align:right">${money(x.amt)}</td></tr>`).join('')}
+   <tr class="tot"><td>Total</td><td style="text-align:right">${money(T.price)}</td></tr></table>
+  <p style="font-size:12px;margin-top:18px;white-space:pre-wrap">${h(st.terms)}</p>
+  <table style="margin-top:36px"><tr><td style="border:0;width:50%">Accepted by: ______________________<br><br>Date: __________</td><td style="border:0">${h(st.company)}: ______________________<br><br>Date: __________</td></tr></table></div>`;
+}
+
+// ---------- PRICE LIST ----------
+function pgItems() {
+  const qf = norm(S._itemQ || ''), cf = S._itemCat || '';
+  const list = S.items.filter(i => (!qf || norm(i.name + ' ' + i.cat + ' ' + (i.sku || '')).includes(qf)) && (!cf || i.cat === cf)).sort((a, b) => (a.cat || '').localeCompare(b.cat || '') || a.name.localeCompare(b.name));
+  $('#page').innerHTML = `<h1>Price list</h1>
+  <p class="mute small">Every item is priced per <b>bid unit</b> (SF, LF, EA…). If you buy it a different way (a sheet, a box, a gallon), set "bid units per buy unit" and receipt prices convert automatically.</p>
+  <div class="row" style="margin-bottom:12px"><button onclick="newItem()">+ New item</button><input placeholder="Search…" value="${h(S._itemQ || '')}" oninput="S._itemQ=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{pgItems();const e=document.querySelector('#page input[placeholder=&quot;Search…&quot;]');e.focus();e.setSelectionRange(99,99)},250)">
+  <select onchange="S._itemCat=this.value;pgItems()"><option value="">All categories</option>${CATS.map(c => `<option ${c === cf ? 'selected' : ''}>${c}</option>`).join('')}</select>
+  <button class="ghost" onclick="aiAll()">Check AI ranges for items with none</button></div>
+  <div class="card" style="padding:0"><table><tr><th>Item</th><th>Category</th><th>Unit</th><th class="r">Hrs/unit</th><th class="r">Waste</th><th class="r">Cost used</th><th>From</th><th class="r">Last paid</th><th class="r">Quote</th><th class="r">AI range</th><th class="r">Customer $</th></tr>
+  ${list.map(i => { const p = priceInfo(i), a = aiPer(i), out = a && p.cost != null && (p.cost < a.low * .8 || p.cost > a.high * 1.2);
+    return `<tr class="click" onclick="location.hash='#/item/${i.id}'"><td>${h(i.name)}</td><td class="mute">${h(i.cat)}</td><td>${h(i.unit)}</td><td class="r">${num(i.hrsPerUnit) || '<span class="pill a">0</span>'}</td><td class="r">${num(i.waste)}%</td>
+    <td class="r"><b>${p.cost != null ? money(p.cost) : '—'}</b></td><td class="small">${p.cost == null ? '<span class="pill r">no price</span>' : h(p.src) + (p.stale ? ' <span class="pill a">' + (p.age == null ? 'undated' : p.age + 'd old') + '</span>' : '')}</td>
+    <td class="r">${p.last ? money(p.last.cost) : '—'}</td><td class="r">${p.quote ? money(p.quote.cost) : '—'}</td>
+    <td class="r ${out ? '' : 'mute'}">${a ? money(a.low) + '–' + money(a.high) + (out ? ' <span class="pill a">check</span>' : '') : '—'}</td><td class="r">${num(i.sellPrice) ? money(num(i.sellPrice)) : '—'}</td></tr>`; }).join('') || '<tr><td colspan="11" class="mute">No items yet. Add them here, or upload receipts and turn their lines into items.</td></tr>'}</table></div>`;
+}
+function newItem(fromLine) {
+  const it = { id: uid('i'), name: 'New item', cat: 'Misc', unit: 'EA', buyUnit: '', perBuyUnit: 1, hrsPerUnit: '', waste: 0, priceSource: 'auto', manualCost: '', quotes: [], propText: '', defaultQtyFrom: 'manual', sku: '' };
+  if (fromLine) Object.assign(it, fromLine);
+  S.items.push(it); save(); if (!fromLine) location.hash = '#/item/' + it.id; return it;
+}
+function setI(id, f, v) { const i = item(id); i[f] = v; if (f === 'manualCost') i.manualDate = today(); save(); const y = scrollY; pgItem(id); scrollTo(0, y); }
+function addQuote(id) { const i = item(id), s = $('#qs').value.trim(), p = num($('#qp').value), d = $('#qd').value || today(); if (!p) return alert('Enter a price.'); (i.quotes = i.quotes || []).push({ id: uid('q'), supplier: s, price: p, date: d, note: $('#qn').value }); save(); pgItem(id); }
+function delQuote(id, qid) { const i = item(id); i.quotes = i.quotes.filter(q => q.id !== qid); save(); pgItem(id); }
+function delItem(id) { const used = S.bids.filter(b => b.lines.some(l => l.itemId === id)).length; if (!confirm(`Delete this item?${used ? ` It is on ${used} bid(s) — those lines will lose their price.` : ''} Receipt lines matched to it become unmatched. No undo.`)) return;
+  S.items = S.items.filter(i => i.id !== id); S.receipts.forEach(r => (r.lines || []).forEach(l => { if (l.itemId === id) l.itemId = ''; })); for (const k in S.matchMemory) if (S.matchMemory[k] === id) delete S.matchMemory[k]; save(); location.hash = '#/items'; }
+function pgItem(id) {
+  const i = item(id); if (!i) { $('#page').innerHTML = '<p>Item not found. <a href="#/items">Back</a></p>'; return; }
+  const p = priceInfo(i), a = aiPer(i), f = (k, lab, extra = '') => `<label>${lab}<input ${extra} value="${h(i[k] ?? '')}" onchange="setI('${i.id}','${k}',this.value)"></label>`;
+  $('#page').innerHTML = `<div class="row" style="justify-content:space-between"><h1 style="margin:0">${h(i.name)}</h1><div class="row"><a href="#/items"><button class="ghost">← Price list</button></a><button class="danger" onclick="delItem('${i.id}')">Delete</button></div></div>
+  <div class="kpis" style="margin-top:12px"><div class="kpi"><div class="l">Cost used on bids</div><div class="v">${p.cost != null ? money(p.cost) : '—'}<span class="small mute"> /${h(i.unit)}</span></div><div class="small mute">${h(p.src)} ${p.date ? '· ' + h(p.date) : ''}</div></div>
+  <div class="kpi"><div class="l">Last paid</div><div class="v">${p.last ? money(p.last.cost) : '—'}</div><div class="small mute">${p.last ? h(p.last.vendor + ' · ' + p.last.date) : 'no receipts matched'}</div></div>
+  <div class="kpi"><div class="l">Average (${S.settings.avgDays} days)</div><div class="v">${p.avg != null ? money(p.avg) : '—'}</div><div class="small mute">${p.nBuys} purchase(s) total</div></div>
+  <div class="kpi"><div class="l">AI range (verify)</div><div class="v">${a ? money(a.low) + '–' + money(a.high) : '—'}</div><div class="small mute">${a ? 'checked ' + h(a.date) : ''}</div></div></div>
+  <div class="card"><div class="row">${f('name', 'Name', 'style="min-width:260px"')}
+   <label>Category<select onchange="setI('${i.id}','cat',this.value)">${CATS.map(c => `<option ${c === i.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+   <label>Bid unit<select onchange="setI('${i.id}','unit',this.value)">${UNITS.map(u => `<option ${u === i.unit ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
+   ${f('buyUnit', 'Bought per (sheet, box…)', 'class="n"')}${f('perBuyUnit', `${h(i.unit)} per ${h(i.buyUnit || 'buy unit')}`, 'class="n" title="e.g. a 4x8 sheet = 32 SF; a box of LVP = 23.6 SF"')}</div>
+  <div class="row" style="margin-top:10px">${f('hrsPerUnit', `Labor hours per ${h(i.unit)}`, 'class="n" title="e.g. hang+finish drywall ≈ 0.02 h/SF — use your own crews\' pace"')}${f('waste', 'Waste %', 'class="s"')}
+   <label>Default qty from<select onchange="setI('${i.id}','defaultQtyFrom',this.value)">${Object.entries(QTY_FROM).map(([k, v]) => `<option value="${k}" ${k === (i.defaultQtyFrom || 'manual') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+   <label>Price to use<select onchange="setI('${i.id}','priceSource',this.value)">${[['auto', 'Newest of last-paid / quote'], ['last', 'Last paid'], ['avg', 'Average paid'], ['quote', 'Latest quote'], ['manual', 'Typed in']].map(([k, v]) => `<option value="${k}" ${k === (i.priceSource || 'auto') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+   ${f('manualCost', `Typed-in $ per ${h(i.unit)}`, 'class="n"')}${f('sku', 'SKU', 'class="n"')}</div>
+  <div class="row" style="margin-top:10px">${f('sellPrice', `Customer price per ${h(i.unit)} (installed)`, 'class="n"')}
+   ${(() => { const w = num(S.settings.wage), oh = num(S.settings.ohPerHr), c = (p.cost || 0) * (1 + num(i.waste) / 100) * (1 + num(S.settings.taxPct) / 100) + num(i.hrsPerUnit) * (w + oh), sp = num(i.sellPrice);
+      return `<span class="small mute">Your installed cost ≈ <b>${money(c)}</b>/${h(i.unit)} (material + waste + tax + labor + overhead)${sp ? ` → margin at your price: <b style="color:${sp < c ? 'var(--red)' : 'var(--green)'}">${pct((sp - c) / sp)}</b>` : ''}${!w ? ' — set crew wage in Settings for a real number' : ''}</span>`; })()}</div>
+  <div style="margin-top:10px">${f('propText', 'Wording on proposal (blank = item name)', 'style="width:100%"')}</div>
+  ${i.unitGuessed ? `<p class="small" style="color:var(--amber)">Bid unit was guessed from the description (${num(i.perBuyUnit)} ${h(i.unit)} per ${h(i.buyUnit)}). Check it, then <a href="#" onclick="setI('${i.id}','unitGuessed',false);return false">mark as checked</a>.</p>` : ''}${(i.hrsLog || []).length ? `<p class="small mute">Hours/unit changes: ${i.hrsLog.map(x => `${h(x.date)} ${x.from}→${x.to} (${h(x.bid)})`).join(' · ')}</p>` : ''}</div>
+  <div class="grid2"><div class="card"><h2 style="margin-top:0">Supplier quotes</h2><p class="small mute">Price per ${h(i.buyUnit || i.unit)}, before tax.</p>
+   <div class="row"><input id="qs" placeholder="Supplier" style="width:130px"><input id="qp" class="n" placeholder="$"><input id="qd" type="date" value="${today()}"><input id="qn" placeholder="Note" style="width:110px"><button class="sm" onclick="addQuote('${i.id}')">Add</button></div>
+   <table style="margin-top:8px">${p.qs.map(q => `<tr><td>${h(q.date)}</td><td>${h(q.supplier)}</td><td class="r">${money(num(q.price))}</td><td class="r mute">${money(q.cost)}/${h(i.unit)}</td><td class="small">${h(q.note)}</td><td><button class="sm danger" onclick="delQuote('${i.id}','${q.id}')">✕</button></td></tr>`).join('') || '<tr><td class="mute small">No quotes yet.</td></tr>'}</table></div>
+  <div class="card"><h2 style="margin-top:0">AI market range <span class="pill a">verify</span></h2>
+   ${i.ai ? `<p>${i.ai.found === false ? '<b>No reliable prices found.</b> ' : `<b>${money(num(i.ai.low))} – ${money(num(i.ai.high ?? i.ai.low))}</b> per ${h(i.ai.per)} · checked ${h(i.ai.checkedAt)}<br>`}<span class="small mute">${h(i.ai.basis)}</span></p>
+     <ul class="small">${(i.ai.sources || []).map(s => `<li><a href="${h(s.url)}" target="_blank" rel="noopener">${h(s.name)}</a>${s.price ? ' — ' + money(num(s.price)) : ''}</li>`).join('')}</ul>` : '<p class="mute small">Not checked yet.</p>'}
+   <button class="sm" id="aib" onclick="aiRange('${i.id}')">${i.ai ? 'Check again' : 'Check market range'}</button>
+   <p class="small mute">Searches supplier sites for this item. Use it to spot a price that looks way off — never as the bid price on its own. Open the links before trusting a number.</p></div></div>
+  <div class="card"><h2 style="margin-top:0">Purchase history</h2><table><tr><th>Date</th><th>Vendor</th><th>As printed</th><th class="r">Paid per ${h(i.buyUnit || i.unit)}</th><th class="r">Per ${h(i.unit)}</th></tr>
+   ${p.hist.map(x => `<tr class="click" onclick="location.hash='#/receipt/${x.receiptId}'"><td>${h(x.date)}</td><td>${h(x.vendor)}</td><td class="small">${h(x.desc)}</td><td class="r">${money(x.buyPrice)}</td><td class="r">${money(x.cost)}</td></tr>`).join('') || '<tr><td colspan="5" class="mute small">No receipt lines matched to this item yet.</td></tr>'}</table></div>`;
+}
+async function aiRange(id, quiet) {
+  const i = item(id), btn = $('#aib'); if (btn) { btn.disabled = true; btn.textContent = 'Searching… (20–40 s)'; }
+  try { const d = await api('/api/est-ai', { method: 'POST', body: JSON.stringify({ mode: 'price', name: i.name, unit: i.unit, buyUnit: i.buyUnit, perBuyUnit: i.perBuyUnit, category: i.cat, region: S.settings.region }) });
+    i.ai = d.range; save(); if (!quiet) pgItem(id); return true;
+  } catch (e) { if (!quiet) { alert(e.message); pgItem(id); } return false; }
+}
+async function aiAll() { const todo = S.items.filter(i => !i.ai); if (!todo.length) return toast('Every item already has a range.'); if (!confirm(`Check ${todo.length} item(s)? Roughly 3–8¢ each on your Anthropic account, about 30 s each.`)) return;
+  let ok = 0; for (const [n, i] of todo.entries()) { toast(`Checking ${n + 1} of ${todo.length}: ${i.name}`, 60000); if (await aiRange(i.id, true)) ok++; } toast(`Done — ${ok} of ${todo.length} checked.`); render(); }
+
+// ---------- RECEIPTS ----------
+function pgReceipts() {
+  $('#page').innerHTML = `<h1>Receipts</h1>
+  <div class="card"><div class="row"><label class="row" style="align-items:center"><button onclick="$('#rf').click()">📷 Upload receipt photos / PDFs</button></label>
+   <input id="rf" type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="uploadReceipts(this.files)">
+   <button class="ghost" onclick="loadPortal()">Pull receipts from the 2027 portal</button>
+   <button class="ghost" onclick="manualReceipt()">Type one in</button>
+   <button class="ghost" onclick="$('#hdf').click()">Import Home Depot purchase history (CSV)</button><input id="hdf" type="file" accept=".csv" style="display:none" onchange="importHD(this.files[0]);this.value=''">
+   <a href="#/skus"><button class="ghost">Match items in bulk</button></a></div>
+   <p class="small mute">Each receipt is read line by line. Match each line to a price-list item once — the same SKU or description is matched automatically next time.</p></div>
+  <div id="portal"></div>
+  <div class="row" style="margin-bottom:8px"><input placeholder="Search vendor, job, item…" value="${h(S._rQ || '')}" onchange="S._rQ=this.value;pgReceipts()">
+   <label class="row small" style="align-items:center;gap:5px"><input type="checkbox" ${S._rOpen ? 'checked' : ''} onchange="S._rOpen=this.checked;pgReceipts()"> only ones with lines to match</label></div>
+  <div class="card" style="padding:0"><table><tr><th>Date</th><th>Vendor</th><th>Job name</th><th>From</th><th class="r">Total</th><th>Lines</th></tr>
+  ${S.receipts.filter(r => (!S._rOpen || (r.lines || []).some(l => !l.itemId && !l.skip)) && (!S._rQ || norm(r.vendor + ' ' + (r.jobName || '') + ' ' + (r.lines || []).map(l => l.desc).join(' ')).includes(norm(S._rQ)))).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 400).map(r => { const un = (r.lines || []).filter(l => !l.itemId && !l.skip).length;
+    return `<tr class="click" onclick="location.hash='#/receipt/${r.id}'"><td>${h(r.date)}</td><td>${h(r.vendor)}</td><td class="small">${h(r.jobName || r.customer || '')}</td><td class="small mute">${{portal: '2027 portal', manual: 'typed', homedepot: 'HD export'}[r.source] || 'upload'}</td><td class="r">${money(num(r.total))}</td>
+    <td>${(r.lines || []).length} ${un ? `<span class="pill a">${un} to match</span>` : '<span class="pill g">matched</span>'}</td></tr>`; }).join('') || '<tr><td colspan="6" class="mute">No receipts yet.</td></tr>'}</table></div>`;
+  if (portalRows) renderPortal();
+}
+function fileToDataURL(f) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); }); }
+function shrink(dataURL, max = 2000) { return new Promise(res => { if (!/^data:image\//.test(dataURL)) return res(dataURL); const im = new Image(); im.onload = () => { const s = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = im.width * s; c.height = im.height * s; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', .85)); }; im.onerror = () => res(dataURL); im.src = dataURL; }); }
+async function readReceipt(dataURL, meta) {
+  const m = dataURL.match(/^data:([^;]+);base64,(.*)$/); if (!m) throw new Error('Not an image or PDF');
+  const d = await api('/api/est-ai', { method: 'POST', body: JSON.stringify({ mode: 'receipt', mediaType: m[1], imageBase64: m[2] }) });
+  const x = d.receipt, r = Object.assign({ id: uid('r'), vendor: x.vendor || '', date: x.date || '', subtotal: x.subtotal, tax: x.tax, total: x.total, confidence: x.confidence, note: x.note || '', isRefund: !!x.isRefund, source: 'upload' }, meta);
+  r.lines = (x.lines || []).map(l => ({ id: uid('x'), desc: l.desc || '', sku: l.sku || '', qty: num(l.qty) || 1, unit: l.unit || '', unitPrice: num(l.unitPrice), total: num(l.total), itemId: '' }));
+  autoMatch(r);
+  if (!meta.fileKey) { r.fileKey = 'rcpt-' + r.id; try { await api('/api/est-file', { method: 'POST', body: JSON.stringify({ key: r.fileKey, name: meta.fileName || 'receipt', type: m[1], data: dataURL }) }); } catch { r.fileKey = ''; } }
+  S.receipts.push(r); save(); return r;
+}
+async function uploadReceipts(files) {
+  files = [...files]; let last = null, fails = [];
+  for (const [n, f] of files.entries()) { toast(`Reading ${n + 1} of ${files.length}: ${f.name}…`, 120000);
+    try { const du = await shrink(await fileToDataURL(f)); last = await readReceipt(du, { fileName: f.name }); } catch (e) { fails.push(f.name + ': ' + e.message); } }
+  toast(fails.length ? `Done with ${fails.length} problem(s).` : 'Done.'); if (fails.length) alert(fails.join('\n'));
+  if (last && files.length === 1) location.hash = '#/receipt/' + last.id; else render();
+}
+function manualReceipt() { const r = { id: uid('r'), vendor: '', date: today(), total: '', lines: [], source: 'manual' }; S.receipts.push(r); save(); location.hash = '#/receipt/' + r.id; }
+const memKey = l => l.sku ? 'sku:' + norm(l.sku) : 'd:' + norm(l.desc);
+function autoMatch(r) { (r.lines || []).forEach(l => { if (!l.itemId) { const id = S.matchMemory[memKey(l)] || (l.sku && (S.items.find(i => i.sku && norm(i.sku) === norm(l.sku)) || {}).id); if (id && item(id)) { l.itemId = id; l.auto = true; } } }); }
+async function loadPortal() {
+  $('#portal').innerHTML = '<div class="card mute">Loading the 2027 portal\'s receipts…</div>';
+  try { const d = await api('/api/portal-link/receipts'); portalRows = d.rows || []; portalRows._lists = d.lists; portalRows._keys = d.topKeys; renderPortal(); }
+  catch (e) { $('#portal').innerHTML = `<div class="card" style="border-color:#7a6024"><b>Can't read the 2027 portal receipts yet.</b><p class="small">${h(e.message)}</p><p class="small mute">Setup is in Settings → "Link to AGFI Portal leads".</p></div>`; }
+}
+function renderPortal() {
+  const rows = portalRows || [], el = $('#portal'); if (!el) return;
+  const pend = rows.filter(r => !S.importedPortal[r.portalId]);
+  el.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">2027 portal receipts</h2><span class="small mute">${rows.length} found · ${pend.length} not yet read here</span></div>
+  ${!rows.length ? `<p class="small mute">No receipt records found. Portal lists seen: ${h((portalRows._keys || []).join(', ') || 'none')}. If your receipts are there, send me this line so I can point the link at the right list.</p>` : ''}
+  <table>${rows.slice(0, 80).map(r => { const done = S.importedPortal[r.portalId];
+    return `<tr><td>${h(r.date)}</td><td>${h(r.vendor)}</td><td class="small">${h(r.description)}</td><td class="small mute">${h(r.jobId)} ${h(r.customer)}</td><td class="r">${money(r.amount)}</td>
+    <td class="r">${done ? `<a href="#/receipt/${done}">read ✓</a>` : r.fileKey ? `<button class="sm" onclick="readPortal('${h(r.portalId)}',this)">Read items</button>` : '<span class="small mute" title="No photo was attached in the portal">no photo</span>'}</td></tr>`; }).join('')}</table>
+  ${pend.filter(r => r.fileKey).length > 1 ? `<button class="sm ghost" style="margin-top:8px" onclick="readAllPortal()">Read all ${pend.filter(r => r.fileKey).length} with photos (≈1–2¢ each)</button>` : ''}</div>`;
+}
+async function readPortal(pid, btn) {
+  const r = portalRows.find(x => x.portalId === pid); if (btn) { btn.disabled = true; btn.textContent = 'Reading…'; }
+  try { const f = await api('/api/portal-link/file?key=' + encodeURIComponent(r.fileKey)); const du = await shrink(f.data);
+    const rec = await readReceipt(du, { source: 'portal', portalId: pid, fileKey: '', portalFileKey: r.fileKey, jobId: r.jobId, customer: r.customer });
+    if (!rec.date) rec.date = r.date; if (!rec.vendor) rec.vendor = r.vendor; if (rec.total == null) rec.total = r.amount;
+    S.importedPortal[pid] = rec.id; save(); renderPortal(); return true;
+  } catch (e) { if (btn) { btn.disabled = false; btn.textContent = 'Retry'; } toast('Could not read: ' + e.message, 6000); return false; }
+}
+async function readAllPortal() { const todo = portalRows.filter(r => r.fileKey && !S.importedPortal[r.portalId]); let ok = 0;
+  for (const [n, r] of todo.entries()) { toast(`Reading ${n + 1} of ${todo.length}…`, 120000); if (await readPortal(r.portalId)) ok++; } toast(`Read ${ok} of ${todo.length}.`); render(); }
+
+const rcpt = id => S.receipts.find(r => r.id === id);
+function setR(id, f, v) { rcpt(id)[f] = v; save(); }
+function setRL(rid, lid, f, v) { const r = rcpt(rid), l = r.lines.find(x => x.id === lid); l[f] = v;
+  if (f === 'itemId') { l.auto = false; if (v) { S.matchMemory[memKey(l)] = v; const it = item(v); if (it && l.sku && !it.sku) it.sku = l.sku; } }
+  if (f === 'qty' || f === 'unitPrice') l.total = +(num(l.qty) * num(l.unitPrice)).toFixed(2);
+  save(); const y = scrollY; pgReceipt(rid); scrollTo(0, y); }
+function lineToItem(rid, lid) { const r = rcpt(rid), l = r.lines.find(x => x.id === lid);
+  const unit = { SHT: 'EA', BOX: 'EA', BAG: 'EA', GAL: 'GAL', LF: 'LF', SF: 'SF', EA: 'EA', PC: 'EA' }[String(l.unit).toUpperCase()] || 'EA';
+  const it = newItem({ name: l.desc.slice(0, 80), sku: l.sku, unit, buyUnit: l.unit || '', perBuyUnit: 1 });
+  l.itemId = it.id; S.matchMemory[memKey(l)] = it.id; save(); toast('Item created — open it to set its bid unit (e.g. a sheet = 32 SF) and labor hours.', 6000); pgReceipt(rid); }
+function addRL(rid) { rcpt(rid).lines.push({ id: uid('x'), desc: '', sku: '', qty: 1, unit: 'EA', unitPrice: 0, total: 0, itemId: '' }); save(); pgReceipt(rid); }
+function delRL(rid, lid) { const r = rcpt(rid); r.lines = r.lines.filter(l => l.id !== lid); save(); pgReceipt(rid); }
+function delReceipt(id) { if (!confirm('Delete this receipt and its price history? No undo.')) return; const r = rcpt(id); S.receipts = S.receipts.filter(x => x.id !== id);
+  if (r.portalId) delete S.importedPortal[r.portalId]; if (r.fileKey) api('/api/est-file?key=' + encodeURIComponent(r.fileKey), { method: 'DELETE' }).catch(() => {}); save(); location.hash = '#/receipts'; }
+async function viewPhoto(id) { const r = rcpt(id); const w = window.open('', '_blank'); w.document.write('Loading…');
+  try { const d = r.fileKey ? await api('/api/est-file?key=' + encodeURIComponent(r.fileKey)) : await api('/api/portal-link/file?key=' + encodeURIComponent(r.portalFileKey));
+    w.document.body.innerHTML = /pdf/.test(d.type) ? `<iframe src="${d.data}" style="width:100%;height:95vh;border:0"></iframe>` : `<img src="${d.data}" style="max-width:100%">`; } catch (e) { w.document.body.textContent = e.message; } }
+function pgReceipt(id) {
+  const r = rcpt(id); if (!r) { $('#page').innerHTML = '<p>Receipt not found. <a href="#/receipts">Back</a></p>'; return; }
+  const sum = r.lines.reduce((s, l) => s + num(l.total), 0), sub = num(r.subtotal) || (num(r.total) - num(r.tax));
+  const off = r.lines.length && sub && Math.abs(sum - sub) > 0.05 * sub;
+  $('#page').innerHTML = `<div class="row" style="justify-content:space-between"><h1 style="margin:0">${h(r.vendor || 'Receipt')} <span class="mute small">${h(r.date)}</span></h1>
+   <div class="row"><a href="#/receipts"><button class="ghost">← Receipts</button></a>${r.fileKey || r.portalFileKey ? `<button class="ghost" onclick="viewPhoto('${r.id}')">View photo</button>` : ''}<button class="danger" onclick="delReceipt('${r.id}')">Delete</button></div></div>
+  <div class="card" style="margin-top:12px"><div class="row"><label>Vendor<input value="${h(r.vendor)}" onchange="setR('${r.id}','vendor',this.value)"></label><label>Date<input type="date" value="${h(r.date)}" onchange="setR('${r.id}','date',this.value)"></label>
+   <label>Tax<input class="n" value="${h(r.tax ?? '')}" onchange="setR('${r.id}','tax',this.value)"></label><label>Total<input class="n" value="${h(r.total ?? '')}" onchange="setR('${r.id}','total',this.value)"></label>
+   ${r.jobId ? `<span class="small mute">Portal job ${h(r.jobId)} ${h(r.customer || '')}</span>` : ''}${r.jobName ? `<span class="small mute">Job name at checkout: <b>${h(r.jobName)}</b></span>` : ''}</div>
+   ${r.confidence && r.confidence !== 'high' ? `<p class="small" style="color:var(--amber)">Reader confidence: ${h(r.confidence)}. ${h(r.note)}</p>` : r.note ? `<p class="small mute">${h(r.note)}</p>` : ''}
+   ${off ? `<p class="small" style="color:var(--amber)">Lines add up to ${money(sum)} but the receipt subtotal is ${money(sub)} — a line may be missing or misread. Check against the photo.</p>` : ''}
+   ${!r.date ? '<p class="small" style="color:var(--amber)">No date — this receipt\'s prices count as undated (always "old").</p>' : ''}</div>
+  <div class="card" style="padding:0"><table><tr><th>As printed</th><th>SKU</th><th class="r">Qty</th><th>Unit</th><th class="r">Unit price</th><th class="r">Total</th><th>Price-list item</th><th></th></tr>
+  ${r.lines.map(l => `<tr style="${l.skip ? 'opacity:.45' : ''}"><td><input style="width:230px" value="${h(l.desc)}" onchange="setRL('${r.id}','${l.id}','desc',this.value)"></td><td><input class="s" value="${h(l.sku)}" onchange="setRL('${r.id}','${l.id}','sku',this.value)"></td>
+   <td class="r"><input class="s" value="${h(l.qty)}" onchange="setRL('${r.id}','${l.id}','qty',this.value)"></td><td><input class="s" value="${h(l.unit)}" onchange="setRL('${r.id}','${l.id}','unit',this.value)"></td>
+   <td class="r"><input class="n" value="${h(l.unitPrice)}" onchange="setRL('${r.id}','${l.id}','unitPrice',this.value)">${l.discount ? `<div class="small mute">list ${money(l.listPrice)}</div>` : ''}${l.isReturn ? '<div class="small" style="color:var(--amber)">return</div>' : ''}</td><td class="r">${money(num(l.total))}</td>
+   <td>${l.skip ? '<span class="small mute">not a bid material</span>' : `<select style="max-width:220px" onchange="setRL('${r.id}','${l.id}','itemId',this.value)">${itemOptions(l.itemId)}</select>${l.auto ? ' <span class="pill b" title="Matched from an earlier receipt">auto</span>' : ''}${!l.itemId ? ` <button class="sm ghost" onclick="lineToItem('${r.id}','${l.id}')">New item</button>` : ''}`}</td>
+   <td style="white-space:nowrap"><button class="sm ghost" title="Skip — not something you bid (fuel, snacks, tools)" onclick="setRL('${r.id}','${l.id}','skip',${!l.skip})">${l.skip ? 'Use' : 'Skip'}</button><button class="sm danger" onclick="delRL('${r.id}','${l.id}')">✕</button></td></tr>`).join('') || '<tr><td colspan="8" class="mute small">No lines.</td></tr>'}
+  </table><div style="padding:10px"><button class="sm ghost" onclick="addRL('${r.id}')">+ Line</button></div></div>`;
+}
+
+
+// ---------- HOME DEPOT PURCHASE HISTORY IMPORT ----------
+// Pro Xtra → Purchase History → export. Windows-encoded CSV with 6 header lines, one row per item.
+// "Net Unit Price" does NOT include discounts (paint rewards etc.), so paid price = (Extended − discounts) ÷ qty.
+async function readText(f) { const buf = await f.arrayBuffer(); try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('windows-1252').decode(buf); } }
+function parseCSV(t) { const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < t.length; i++) { const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += c; }
+  if (cur || row.length) { row.push(cur); rows.push(row); } return rows; }
+const HD_SKIP_DEPTS = ['FEES', 'GARDEN/SEASONAL'];
+function hdCat(dept, cls, desc) { const d = (desc || '').toLowerCase();
+  if (/drywall|sheetrock|joint compound|corner bead|gypsum/.test(d) || cls === 'GYPSUM') return 'Drywall';
+  if (/concrete|stucco|mortar|thinset|grout/.test(d) || cls === 'CONCRETE') return /thinset|grout/.test(d) ? 'Tile' : 'Concrete';
+  if (/tile/.test(d)) return 'Tile'; if (/insulation/.test(d) || cls === 'INSULATION') return 'Insulation'; if (cls === 'ROOFING') return 'Roofing'; if (cls === 'SIDING') return 'Exterior';
+  return { PAINT: 'Paint', LUMBER: 'Framing', MILLWORK: 'Trim/Doors', 'WALL&FLOOR COVER.': 'Flooring', PLUMBING: 'Plumbing', ELECTRICAL: 'Electrical', 'KIT/BATH': 'Cabinets/Counters' }[dept] || 'Misc'; }
+// Guess the bid unit from the description: "(23.6 sq. ft./case)" or "4 ft. x 8 ft." panels → SF. Anything else stays EA.
+function hdUnit(desc, cls) { const m = String(desc).match(/\(([\d.]+)\s*sq\.?\s*ft\.?\s*\/\s*(case|carton|box|each|piece|pallet)\)/i);
+  if (m) return { unit: 'SF', buyUnit: m[2].toUpperCase().slice(0, 4), perBuyUnit: +m[1], guessed: true };
+  const p = String(desc).match(/(\d+)\s*ft\.?\s*x\s*(\d+)\s*ft\.?/i);
+  if (p && /drywall|sheetrock|plywood|osb|sheathing|panel|backer|board/i.test(desc) && +p[1] * +p[2] >= 16) return { unit: 'SF', buyUnit: 'SHT', perBuyUnit: +p[1] * +p[2], guessed: true };
+  return { unit: 'EA', buyUnit: 'EA', perBuyUnit: 1, guessed: false }; }
+async function importHD(f) {
+  if (!f) return; const text = await readText(f), rows = parseCSV(text);
+  const hi = rows.findIndex(r => r[0] === 'Date' && r.includes('SKU Number'));
+  if (hi < 0) return alert('This does not look like a Home Depot Purchase History export (no "Date … SKU Number" header row).');
+  const H = rows[hi], col = n => H.indexOf(n), get = (r, n) => (col(n) >= 0 ? (r[col(n)] || '').trim() : '');
+  const $n = v => { v = String(v).replace(/[$,\s]/g, ''); const neg = /^\(.*\)$/.test(v); v = num(v.replace(/[()]/g, '')); return neg ? -v : v; };
+  const have = new Set(S.receipts.filter(r => r.hdOrder).map(r => r.hdOrder)), groups = {};
+  let lines = 0, skipped = 0, dup = 0;
+  rows.slice(hi + 1).forEach(r => {
+    if (r.length < 8 || !/^\d{4}-\d{2}-\d{2}$/.test(r[0])) return;
+    const order = get(r, 'Order Number') || [get(r, 'Date'), get(r, 'Store Number'), get(r, 'Transaction ID')].join('-');
+    if (have.has(order)) { dup++; return; }
+    const g = groups[order] = groups[order] || { id: uid('r'), source: 'homedepot', hdOrder: order, vendor: 'Home Depot #' + get(r, 'Store Number'), date: get(r, 'Date'),
+      jobName: get(r, 'Job Name') || get(r, 'Project Name'), purchaser: get(r, 'Purchaser'), lines: [] };
+    const qty = num(get(r, 'Quantity')) || 1, ext = $n(get(r, 'Extended Retail (before discount)')), disc = $n(get(r, 'Program Discount Amount')) + $n(get(r, 'Other Discount Amount'));
+    const paid = ext - disc, dept = get(r, 'Department Name'), isReturn = ext < 0;
+    const l = { id: uid('x'), desc: get(r, 'SKU Description') || (isReturn ? '(return)' : ''), sku: get(r, 'SKU Number'), qty, unit: 'EA',
+      unitPrice: +(paid / qty).toFixed(4), total: +paid.toFixed(2), listPrice: +(ext / qty).toFixed(2), discount: +disc.toFixed(2), dept, cls: get(r, 'Class Name'), itemId: '' };
+    if (isReturn) { l.skip = true; l.isReturn = true; } else if (HD_SKIP_DEPTS.includes(dept)) { l.skip = true; skipped++; }
+    g.lines.push(l); lines++;
+  });
+  const list = Object.values(groups);
+  list.forEach(g => { g.total = +g.lines.reduce((s, l) => s + l.total, 0).toFixed(2); g.note = 'Pre-tax. Imported from Home Depot purchase history' + (g.lines.some(l => l.isReturn) ? ' · includes a return' : ''); autoMatch(g); });
+  if (!list.length) return alert(dup ? `Nothing new — all ${dup} lines were already imported.` : 'No purchase lines found in that file.');
+  if (!confirm(`Import ${list.length} Home Depot purchase(s), ${lines} lines?\n\n• Prices use what you actually paid (after paint rewards / discounts), before tax.\n• ${skipped} fee / garden / household lines are pre-marked "skip" (you can un-skip).\n• Returns are kept for the record but never used as prices.${dup ? `\n• ${dup} lines already imported were left out.` : ''}`)) return;
+  S.receipts.push(...list); save(); location.hash = '#/skus'; render();
+}
+
+// ---------- BULK MATCHING BY SKU ----------
+function skuGroups() {
+  const g = {};
+  S.receipts.forEach(r => (r.lines || []).forEach(l => { if (l.itemId || l.skip || !(l.sku || l.desc)) return; const k = l.sku ? 'sku:' + l.sku : 'd:' + norm(l.desc);
+    const x = g[k] = g[k] || { k, sku: l.sku, desc: l.desc, dept: l.dept || '', cls: l.cls || '', n: 0, qty: 0, spent: 0, last: '', lastPrice: 0, refs: [] };
+    x.n++; x.qty += num(l.qty); x.spent += num(l.total); x.refs.push([r.id, l.id]); if (String(r.date) >= x.last) { x.last = r.date; x.lastPrice = num(l.unitPrice); } }));
+  return Object.values(g);
+}
+function pgSkus() {
+  const sort = S._skuSort || 'n', qf = norm(S._skuQ || ''), dept = S._skuDept || '';
+  const all = skuGroups(), depts = [...new Set(all.map(x => x.dept).filter(Boolean))].sort();
+  const list = all.filter(x => (!qf || norm(x.desc + ' ' + x.sku).includes(qf)) && (!dept || x.dept === dept))
+    .sort((a, b) => sort === 'spent' ? b.spent - a.spent : sort === 'last' ? String(b.last).localeCompare(String(a.last)) : b.n - a.n || b.spent - a.spent);
+  $('#page').innerHTML = `<div class="row" style="justify-content:space-between"><h1 style="margin:0">Match items in bulk</h1><a href="#/receipts"><button class="ghost">← Receipts</button></a></div>
+  <p class="mute small">Every unmatched receipt line, grouped by SKU. Tick the materials you bid with and press <b>Create items</b> — each becomes a price-list item and every past purchase of it is linked, so its price history fills in at once. Untick tools, cleaning supplies and one-offs, or press Skip.</p>
+  <div class="row" style="margin-bottom:10px"><input placeholder="Search…" value="${h(S._skuQ || '')}" onchange="S._skuQ=this.value;pgSkus()">
+   <select onchange="S._skuDept=this.value;pgSkus()"><option value="">All departments</option>${depts.map(d => `<option ${d === dept ? 'selected' : ''}>${h(d)}</option>`).join('')}</select>
+   <select onchange="S._skuSort=this.value;pgSkus()">${[['n', 'Most often bought'], ['spent', 'Most spent'], ['last', 'Most recent']].map(([k, v]) => `<option value="${k}" ${k === sort ? 'selected' : ''}>${v}</option>`).join('')}</select>
+   <button class="ghost sm" onclick="document.querySelectorAll('.skuck').forEach(c=>c.checked=+c.dataset.n>=2)">Tick everything bought 2+ times</button>
+   <button class="ghost sm" onclick="document.querySelectorAll('.skuck').forEach(c=>c.checked=false)">Untick all</button></div>
+  <div class="row" style="margin-bottom:10px"><button onclick="bulkCreate()">Create items for ticked</button><button class="ghost" onclick="bulkSkip()">Skip ticked (not bid materials)</button>
+   <span class="mute small">${all.length} unmatched SKUs · showing ${Math.min(list.length, 300)}</span></div>
+  <div class="card" style="padding:0"><table><tr><th></th><th>Description</th><th>Dept</th><th class="r">Times</th><th class="r">Qty</th><th class="r">Spent</th><th class="r">Last paid</th><th>Last</th><th>Bid unit (guess)</th></tr>
+  ${list.slice(0, 300).map(x => { const u = hdUnit(x.desc, x.cls); return `<tr><td><input type="checkbox" class="skuck" data-k="${h(x.k)}" data-n="${x.n}"></td><td>${h(x.desc)}<div class="small mute">${h(x.sku)}</div></td><td class="small mute">${h(x.dept)}</td>
+   <td class="r">${x.n}</td><td class="r">${q2(x.qty)}</td><td class="r">${money0(x.spent)}</td><td class="r">${money(x.lastPrice)}</td><td class="small">${h(x.last)}</td>
+   <td class="small">${u.guessed ? `<span class="pill b">${u.perBuyUnit} SF / ${h(u.buyUnit)}</span>` : 'EA'}</td></tr>`; }).join('') || '<tr><td colspan="9" class="mute">Nothing left to match. 🎉</td></tr>'}</table></div>`;
+}
+function tickedGroups() { const ks = new Set([...document.querySelectorAll('.skuck:checked')].map(c => c.dataset.k)); return skuGroups().filter(x => ks.has(x.k)); }
+function bulkCreate() {
+  const gs = tickedGroups(); if (!gs.length) return alert('Tick some rows first.');
+  if (!confirm(`Create ${gs.length} price-list item(s) and link ${gs.reduce((s, x) => s + x.n, 0)} past purchases to them?`)) return;
+  gs.forEach(x => { const u = hdUnit(x.desc, x.cls), it = newItem({ name: x.desc.slice(0, 90), sku: x.sku, cat: hdCat(x.dept, x.cls, x.desc), unit: u.unit, buyUnit: u.buyUnit, perBuyUnit: u.perBuyUnit, unitGuessed: u.guessed });
+    S.matchMemory[x.sku ? 'sku:' + norm(x.sku) : 'd:' + norm(x.desc)] = it.id;
+    x.refs.forEach(([rid, lid]) => { const l = rcpt(rid).lines.find(y => y.id === lid); l.itemId = it.id; l.auto = true; }); });
+  save(); toast(`${gs.length} items created. Next: on the Price list, set labor hours and fix any bid units (e.g. trim by the LF).`, 8000); pgSkus();
+}
+function bulkSkip() { const gs = tickedGroups(); if (!gs.length) return; gs.forEach(x => x.refs.forEach(([rid, lid]) => { rcpt(rid).lines.find(y => y.id === lid).skip = true; })); save(); pgSkus(); }
+
+// ---------- SETTINGS ----------
+function setS(f, v) { S.settings[f] = v; save(); }
+function pgSettings() {
+  const st = S.settings, f = (k, lab, ex = '') => `<label>${lab}<input ${ex} value="${h(st[k] ?? '')}" onchange="setS('${k}',this.value)"></label>`;
+  $('#page').innerHTML = `<h1>Settings</h1>
+  <div class="card"><h2 style="margin-top:0">Labor, overhead and margin</h2><div class="row">${f('wage', 'Crew wage $/hour', 'class="n"')}${f('ohPerHr', 'Overhead $ per man-hour', 'class="n"')}${f('marginPct', 'Target margin %', 'class="s"')}${f('taxPct', 'Sales tax on materials %', 'class="s"')}</div>
+   <div class="row" style="margin-top:10px"><label>Default pricing method<select onchange="setS('priceMode',this.value)">${Object.entries(PMODES).map(([k, v]) => `<option value="${k}" ${k === (st.priceMode || 'margin') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+   ${f('muMat', 'Materials markup %', 'class="s"')}${f('muLabor', 'Labor markup %', 'class="s"')}${f('muOH', 'Overhead markup %', 'class="s"')}${f('muSub', 'Subs / lump markup %', 'class="s"')}</div>
+   <p class="small mute">Markups start at 33.3% each, which equals a 25% margin, so switching methods doesn't change a price until you change them. Markup → margin: 20% → 16.7%, 33.3% → 25%, 50% → 33.3%, 100% → 50%.</p>
+   <p class="small mute">Wage: use the average hourly pay across your crew, plus payroll taxes and workers' comp if you want those counted as labor rather than overhead. Overhead per man-hour: your 2026 figure was $21.67 (≈$520/day ÷ 24 man-hours) — update it from the 2027 portal as the new year's numbers come in. Tax: Pasco and Hernando are not the same rate — confirm with the Florida DOR rate table.</p></div>
+  <div class="card"><h2 style="margin-top:0">Minimum job &amp; extra charges</h2><div class="row">${f('minJob', 'Minimum job charge $', 'class="n"')}</div>
+   <p class="small mute">No bid goes out below this (each bid can change it). Set it to cover at least a half-day for a crew of two — wages, overhead and drive time — plus your profit.</p>
+   ${!num(st.minJob) ? '<p class="small" style="color:var(--amber)">Minimum job charge is $0 — set it.</p>' : ''}
+   <h3 style="font-size:14px;margin:14px 0 4px">Extra-charge presets</h3><p class="small mute">These show up in "+ Add from presets" on every bid. Anyone with the password can add or change them, and each bid can still edit its copy.</p>
+   <table>${(st.extraPresets || []).map((x, i) => `<tr><td><input style="width:300px" value="${h(x.name)}" onchange="setPreset(${i},'name',this.value)"></td>
+    <td><input class="s" value="${h(x.amount)}" onchange="setPreset(${i},'amount',this.value)"><select onchange="setPreset(${i},'mode',this.value)"><option value="pct">%</option><option value="flat" ${x.mode === 'flat' ? 'selected' : ''}>$ flat</option></select></td>
+    <td><select onchange="setPreset(${i},'show',this.value==='1')"><option value="">Built into prices</option><option value="1" ${x.show ? 'selected' : ''}>Own line on proposal</option></select></td>
+    <td><button class="sm danger" onclick="delPreset(${i})">✕</button></td></tr>`).join('')}</table><button class="sm ghost" style="margin-top:6px" onclick="addPreset()">+ Preset</button></div>
+  <div class="card"><h2 style="margin-top:0">Permit fees by county</h2><p class="small mute">Every permit is figured with Pasco's fee matrix. Other counties = Pasco + the markup here.</p>
+   <div class="row">${Object.entries(st.countyMarkup).map(([k, v]) => `<label>${h(k)} markup %<input class="s" value="${h(v)}" onchange="S.settings.countyMarkup['${k}']=this.value;save();pgSettings()"></label>`).join('')}
+   <label>Add county<input placeholder="e.g. Citrus" style="width:110px" onchange="if(this.value.trim()){S.settings.countyMarkup[this.value.trim()]=0;save();pgSettings()}"></label>
+   <label>Permit markup to customer %<input class="s" value="${h(st.muPermit)}" onchange="setS('muPermit',this.value)"></label></div>
+   ${!num(st.countyMarkup.Pinellas) || !num(st.countyMarkup.Hillsborough) ? '<p class="small" style="color:var(--amber)">Pinellas and Hillsborough are still at 0% — set their markups.</p>' : ''}
+   <p class="small mute">Permit markup is what you charge the customer on top of the fee. It defaults to 0 (pass-through) in every pricing method, because a 25% margin on a permit looks like padding if a customer compares it to the county receipt.</p></div>
+  <div class="card"><h2 style="margin-top:0">Pricing rules</h2><div class="row">${f('staleDays', 'Flag prices older than (days)', 'class="s"')}${f('avgDays', 'Average covers last (days)', 'class="s"')}${f('region', 'Area for AI price search', 'style="width:320px"')}</div></div>
+  <div class="card"><h2 style="margin-top:0">Proposal header</h2><div class="row">${f('company', 'Company', 'style="width:260px"')}${f('licenses', 'Licenses', 'style="width:220px"')}${f('address', 'Address', 'style="width:280px"')}${f('phone', 'Phone')}${f('email', 'Email')}</div>
+   <label class="small mute" style="display:block;margin-top:10px">Terms on every proposal<textarea onchange="setS('terms',this.value)">${h(st.terms)}</textarea></label>
+   <p class="small mute">Have your attorney review proposal terms before relying on them — Florida residential contracts have required notices (e.g. the Construction Industries Recovery Fund notice over $2,500).</p></div>
+  <div class="card"><h2 style="margin-top:0">Portal receipts (read-only)</h2><div id="plink" class="small mute">Checking…</div><p class="small mute">Uses the same <code>PORTAL_URL</code> and <code>PORTAL_PASSWORD</code> as the Leads link. This side only reads receipts and photos from the portal — it never changes them.</p></div>
+  <div class="card"><h2 style="margin-top:0">Backup</h2><div class="row"><button onclick="exportJSON()">Export everything</button><button class="ghost" onclick="$('#imp').click()">Restore from export…</button><input id="imp" type="file" accept=".json" style="display:none" onchange="importJSON(this.files[0])"></div>
+   <p class="small mute">The server also keeps one copy per day. ${S._savedAt ? 'Last saved ' + new Date(S._savedAt).toLocaleString() + '.' : ''}</p></div>
+  <div class="card"><h2 style="margin-top:0">Link to AGFI Portal leads</h2><div id="ld" class="small mute">Checking…</div>
+   <p class="small mute">Every bid is tied to a lead in the portal. New leads made here appear in the portal's Leads tab. When a bid is marked <b>Sent</b>, the lead becomes "Estimate Sent" with the amount and date (follow-up reminders start). <b>Won</b> marks the lead Won and creates the job, numbered the same way the portal numbers them. <b>Lost</b> marks it "Did Not Move Forward". A lead is never moved backwards. Every write goes through the portal's own save with its conflict check — if a portal tab is open with unsaved typing at that moment, it will show the portal's "newer version" message instead of losing anything.</p>
+   <p class="small">Netlify → agfiestimator → Environment variables: <code>PORTAL_URL</code> = https://agfiportal2027.netlify.app and <code>PORTAL_PASSWORD</code> = the portal's PORTAL_KEY. Redeploy.</p></div>
+  <div class="card"><h2 style="margin-top:0">Google Drive backup</h2><div id="gd" class="small mute">Checking…</div>
+   <p class="small mute">Each bid gets its own folder in <b>My Drive → AGFI Estimator → Bids</b>, named "date – customer – address". Inside is a Google Doc with everything on the bid (customer, notes, scope, every line, costs and totals) plus a data file. They update by themselves about 20 seconds after someone stops typing. Deleting a bid here leaves its Drive folder alone.</p>
+   <ol class="small"><li>Google Cloud console → the same OAuth client the 2027 portal uses → Authorized redirect URIs → add <code>https://agfiestimator.netlify.app/api/gdrive/callback</code></li>
+   <li>Netlify → agfiestimator → Environment variables: <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code> (same as the portal's) and <code>GOOGLE_REDIRECT_URI</code> (the address above). Redeploy.</li><li>Press Connect below and pick agfiincfl@gmail.com.</li></ol></div>
+  <div class="card"><h2 style="margin-top:0">This browser</h2><div class="row"><label>Your name (signs notes and new bids)<input value="${h(me())}" onchange="localStorage.setItem('est-name',this.value.trim());toast('Saved')"></label></div><br><button class="ghost" onclick="localStorage.removeItem('est-key');location.reload()">Lock (forget password here)</button></div>`;
+  loadLeads(true).then(() => { $('#ld').innerHTML = LEADS ? `<span class="pill g">Linked</span> ${LEADS.length} leads in the portal · <a href="${h(PORTAL)}" target="_blank" rel="noopener">${h(PORTAL)}</a>` : `<span class="pill a">Not linked</span> ${h(leadsErr)}`; });
+  api('/api/gdrive/status').then(d => { driveOK = d.connected; $('#gd').innerHTML = d.connected ? `<span class="pill g">Connected</span> ${h(d.email)} <button class="sm" onclick="driveAll()">Back up all bids now</button> <button class="sm ghost" onclick="if(confirm('Stop backing up to Google Drive? Files already there stay.'))api('/api/gdrive/disconnect',{method:'POST'}).then(()=>{driveOK=false;pgSettings()})">Disconnect</button>`
+    : d.configured ? `<span class="pill a">Not connected</span> <button class="sm" onclick="location.href='/api/gdrive/connect?k='+encodeURIComponent(key())+'&hint=agfiincfl@gmail.com'">Connect Google Drive</button>` : '<span class="pill a">Not set up</span> Google keys are not on Netlify yet — steps below.'; })
+    .catch(e => { $('#gd').textContent = e.message; });
+  api('/api/portal-link/receipts').then(d => { $('#plink').innerHTML = `<span class="pill g">Linked</span> ${d.rows.length} receipt records visible.`; })
+    .catch(e => { $('#plink').innerHTML = `<span class="pill a">Not linked</span> ${h(e.message)}`; });
+}
+function exportJSON() { const b = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'agfi-estimator-' + today() + '.json'; a.click(); }
+async function importJSON(f) { if (!f) return; try { const d = JSON.parse(await f.text()); if (!d.items || !d.bids) throw new Error('That is not an AGFI Estimator export.');
+  if (!confirm(`Replace everything with this export (${d.items.length} items, ${d.receipts.length} receipts, ${d.bids.length} bids)? Current data is replaced.`)) return;
+  d._rev = S._rev; S = fill(d); save(); render(); toast('Restored.'); } catch (e) { alert(e.message); } }
+
+boot();
+</script>
+</body>
+</html>
