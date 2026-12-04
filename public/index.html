@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- AGFI Estimator · v10 · Dec 4 2026 -->
+<!-- AGFI Estimator · v11 · Dec 4 2026 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -70,7 +70,7 @@ nav a.on{box-shadow:inset 3px 0 0 var(--green)}
 <script>
 'use strict';
 document.documentElement.dataset.theme = localStorage.getItem('est-theme') || 'slate';
-const VERSION = 'v10 · Dec 4';
+const VERSION = 'v11 · Dec 4';
 const UNITS = ['SF','LF','SY','EA','SQ','HR','GAL','CY','LS'];
 const QTY_FROM = {manual:'Typed in', floor:'Floor SF', ceiling:'Ceiling SF', walls:'Wall SF', perim:'Perimeter LF', floorSY:'Floor SY'};
 const CATS = ['Demo','Framing','Drywall','Paint','Flooring','Tile','Trim/Doors','Cabinets/Counters','Plumbing','Electrical','Roofing','Windows/Shutters','Insulation','Concrete','Exterior','Mold/Water','Misc'];
@@ -298,7 +298,7 @@ function calcBid(bid) {
 window.addEventListener('hashchange', render);
 function route() { const p = (location.hash || '#/bids').slice(2).split('/'); return { page: p[0] || 'bids', id: p[1] ? decodeURIComponent(p[1]) : '' }; }
 function render() {
-  if (!S) return;
+  if (!S) return; acClose();
   const r = route(), pages = { bids: pgBids, bid: pgBid, proposal: pgProposal, items: pgItems, item: pgItem, receipts: pgReceipts, receipt: pgReceipt, skus: pgSkus, settings: pgSettings };
   const navOn = { bids: 'bids', bid: 'bids', proposal: 'bids', items: 'items', item: 'items', receipts: 'receipts', receipt: 'receipts', skus: 'receipts', settings: 'settings' }[r.page];
   const unmatched = S.receipts.reduce((s, x) => s + (x.lines || []).filter(l => !l.itemId && !l.skip).length, 0);
@@ -542,6 +542,76 @@ function delLine(bid, lid) { const b = bidOf(bid); b.lines = b.lines.filter(l =>
 function moveLine(bid, lid, d) { const b = bidOf(bid), i = b.lines.findIndex(l => l.id === lid), j = i + d; if (j < 0 || j >= b.lines.length) return; [b.lines[i], b.lines[j]] = [b.lines[j], b.lines[i]]; save(); refreshBid(); }
 function delBid(id) { if (!confirm('Delete this bid for good? No undo — your last export is the only way back.')) return; S.bids = S.bids.filter(b => b.id !== id); save(); location.hash = '#/bids'; }
 
+
+// ---------- ITEM SEARCH BOX (type any words, any order) ----------
+let buyCount = null, buyCountSeq = -1;
+function itemBuys() { if (buyCountSeq !== editSeq || !buyCount) { buyCount = {}; S.receipts.forEach(r => (r.lines || []).forEach(l => { if (l.itemId) buyCount[l.itemId] = (buyCount[l.itemId] || 0) + 1; })); buyCountSeq = editSeq; } return buyCount; }
+function itemBox(sel, kind, a, b2, width) {
+  const it = item(sel);
+  return `<input class="acin" style="width:${width || 250}px" value="${h(it ? it.name : '')}" placeholder="Type to search items…" autocomplete="off"
+    data-kind="${kind}" data-a="${a}" data-b="${b2}" data-cur="${h(sel || '')}" oninput="acSearch(this)" onfocus="this.select();acSearch(this)" onkeydown="acKey(event,this)" onblur="acBlur(this)">`;
+}
+const snorm = v => ' ' + String(v || '').toLowerCase().replace(/["”″]/g, ' in ').replace(/[^a-z0-9/.\-]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+// Shorthand the crew types → words Home Depot uses
+const SYN = { lvp: ['vinyl plank', 'luxury vinyl', 'click lock', 'lvp', 'spc'], lvt: ['vinyl tile', 'luxury vinyl', 'lvt'], vinyl: ['vinyl'],
+  mud: ['joint compound', 'mud'], sheetrock: ['sheetrock', 'drywall', 'gypsum'], drywall: ['drywall', 'sheetrock', 'gypsum'], rock: ['drywall', 'sheetrock'],
+  ply: ['plywood'], osb: ['osb', 'oriented strand'], base: ['base', 'baseboard'], baseboard: ['baseboard', 'base moulding', 'base molding'],
+  caulk: ['caulk', 'sealant'], screws: ['screw'], nails: ['nail'], thinset: ['thinset', 'mortar'], grout: ['grout'], primer: ['primer', 'kilz'],
+  moulding: ['moulding', 'molding'], molding: ['moulding', 'molding'], pt: ['pressure-treated', 'ground contact', 'treated'] };
+// "2 in. x 4 in. x 96 in." → also findable as "2x4", "8ft", "96"
+function itemSearchText(i) {
+  let t = (i.name || '') + ' ' + (i.sku || '') + ' ' + (i.cat || '') + ' ' + (i.propText || '');
+  const dims = [...t.matchAll(/(\d+(?:[-\s]\d+\/\d+|\/\d+|\.\d+)?)\s*in\.?\s*x\s*(\d+(?:[-\s]\d+\/\d+|\/\d+|\.\d+)?)\s*in\.?/gi)].map(m => m[1].replace(/\s/g, '-') + 'x' + m[2].replace(/\s/g, '-'));
+  const ft = [...t.matchAll(/(\d+)\s*ft\.?/gi)].map(m => m[1] + 'ft')
+    .concat([...t.matchAll(/x\s*(\d+)\s*in\.?(?=\s*(?:#|$|[A-Za-z]))/g)].filter(m => +m[1] % 12 === 0 && +m[1] >= 48).map(m => (+m[1] / 12) + 'ft ' + (+m[1] / 12)))
+    .concat(/92[-\s]5\/8/.test(t) ? ['8ft 8 precut'] : [], /104[-\s]5\/8/.test(t) ? ['9ft 9 precut'] : [], /116[-\s]5\/8/.test(t) ? ['10ft 10 precut'] : []);
+  return snorm(t + ' ' + dims.join(' ') + ' ' + ft.join(' '));
+}
+let searchCache = null, searchCacheSeq = -1;
+function acMatches(q) {
+  const words = snorm(q).trim().split(' ').filter(Boolean), bc = itemBuys();
+  if (searchCacheSeq !== editSeq || !searchCache) { searchCache = new Map(S.items.map(i => [i.id, itemSearchText(i)])); searchCacheSeq = editSeq; }
+  const hit1 = (t, w) => {
+    if (SYN[w]) return SYN[w].some(x => t.includes(x));
+    if (/\d/.test(w) && /[\/.x]|^\d+$/.test(w)) return t.includes(' ' + w + ' ') || t.includes(' ' + w + '-') || t.includes('-' + w + ' ') || (w.length > 4 && t.includes(w));   // sizes and numbers match whole
+    return t.includes(w);
+  };
+  const hits = S.items.filter(i => { const t = searchCache.get(i.id) || itemSearchText(i); return words.every(w => hit1(t, w)); });
+  hits.sort((x, y) => (bc[y.id] || 0) - (bc[x.id] || 0) || x.name.localeCompare(y.name));
+  return hits.slice(0, 25);
+}
+function acSearch(inp) {
+  let box = $('#acbox'); if (!box) { box = document.createElement('div'); box.id = 'acbox'; document.body.appendChild(box); }
+  const q = inp.value.trim(), it = item(inp.dataset.cur), list = acMatches(it && q === it.name ? '' : q), bc = itemBuys();
+  const r = inp.getBoundingClientRect();
+  box.style.cssText = `position:fixed;left:${r.left}px;top:${r.bottom + 2}px;width:${Math.max(r.width, 420)}px;max-height:320px;overflow:auto;z-index:50;background:var(--panel2);border:1px solid var(--green2);border-radius:8px;box-shadow:0 8px 24px #0008`;
+  box._inp = inp; box._list = list; box._i = 0;
+  box.innerHTML = list.map((i, n) => { const p = priceInfo(i);
+    return `<div class="acrow" data-n="${n}" onmousedown="event.preventDefault();acPick(${n})" style="padding:7px 10px;cursor:pointer;border-bottom:1px solid var(--line)${n === 0 ? ';background:var(--panel)' : ''}">
+      <div>${h(i.name)}</div><div class="small mute">${h(i.cat)} · ${h(i.unit)} · ${p.cost != null ? money(p.cost) + '/' + h(i.unit) : 'no price'}${bc[i.id] ? ' · bought ' + bc[i.id] + '×' : ''}${i.sku ? ' · SKU ' + h(i.sku) : ''}</div></div>`; }).join('')
+    + (q ? `<div class="acrow" onmousedown="event.preventDefault();acNew()" style="padding:7px 10px;cursor:pointer;color:var(--green)">+ New item "${h(q)}"</div>` : '')
+    + (!list.length && !q ? '<div class="small mute" style="padding:8px 10px">Type part of a name or SKU.</div>' : '');
+}
+function acHi(box) { box.querySelectorAll('.acrow').forEach((d, n) => d.style.background = n === box._i ? 'var(--panel)' : ''); const el = box.querySelectorAll('.acrow')[box._i]; if (el) el.scrollIntoView({ block: 'nearest' }); }
+function acKey(e, inp) {
+  const box = $('#acbox'); if (!box || box._inp !== inp) return;
+  const n = box.querySelectorAll('.acrow').length;
+  if (e.key === 'ArrowDown') { e.preventDefault(); box._i = Math.min(n - 1, box._i + 1); acHi(box); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); box._i = Math.max(0, box._i - 1); acHi(box); }
+  else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (box._i < box._list.length) acPick(box._i); else if (inp.value.trim()) acNew(); }
+  else if (e.key === 'Escape') { acClose(); inp.blur(); }
+}
+function acClose() { const b = $('#acbox'); if (b) b.remove(); }
+function acBlur(inp) { setTimeout(() => { const b = $('#acbox'); if (b && b._inp === inp) { acClose(); const it = item(inp.dataset.cur); inp.value = it ? it.name : ''; } }, 120); }
+function acSet(inp, id) {
+  const { kind, a, b } = inp.dataset; acClose();
+  if (kind === 'line') setLine(a, b, 'itemId', id); else if (kind === 'rl') setRL(a, b, 'itemId', id);
+}
+function acPick(n) { const box = $('#acbox'); if (!box) return; const i = box._list[n]; if (i) acSet(box._inp, i.id); }
+function acNew() { const box = $('#acbox'); if (!box) return; const inp = box._inp, name = inp.value.trim(); if (!name) return;
+  const it = newItem({ name: name.slice(0, 90) }); acSet(inp, it.id); toast('New item added — open it on the Price list to set unit, price and labor hours.', 6000); }
+window.addEventListener('scroll', () => { const b = $('#acbox'); if (b && b._inp) acSearch(b._inp); }, true);
+
 function itemOptions(sel) {
   const byCat = {}; S.items.forEach(i => (byCat[i.cat || 'Misc'] = byCat[i.cat || 'Misc'] || []).push(i));
   return `<option value="">— pick an item —</option>` + Object.keys(byCat).sort().map(c => `<optgroup label="${h(c)}">${byCat[c].sort((a, b) => a.name.localeCompare(b.name)).map(i => `<option value="${i.id}" ${i.id === sel ? 'selected' : ''}>${h(i.name)} (${h(i.unit)})</option>`).join('')}</optgroup>`).join('');
@@ -571,7 +641,7 @@ function linesTable(b, T, roomId) {
       <td class="r" style="white-space:nowrap"><button class="sm ghost" onclick="moveLine('${b.id}','${l.id}',-1)">↑</button><button class="sm danger" onclick="delLine('${b.id}','${l.id}')">✕</button></td></tr>`;
     const it = item(l.itemId);
     const flag = !l.itemId ? '' : !c.priced ? ' <span class="pill r">no price</span>' : c.stale ? ' <span class="pill a" title="Price older than ' + S.settings.staleDays + ' days">old price</span>' : '';
-    return `<tr><td><select style="max-width:240px" onchange="setLine('${b.id}','${l.id}','itemId',this.value)">${itemOptions(l.itemId)}</select>${flag}
+    return `<tr><td>${itemBox(l.itemId, 'line', b.id, l.id, 250)}${flag}
       ${it ? `<div class="small mute"><a href="#/item/${it.id}">${h(priceInfo(it).src || 'no price yet')}</a></div>` : ''}
       <input class="small" style="width:240px;margin-top:3px;padding:3px 6px" placeholder="Proposal wording (blank = ${h(it ? (it.propText || 'item name') : 'item name')})" value="${h(l.propText || '')}" onchange="setLine('${b.id}','${l.id}','propText',this.value)"></td>
       <td><select onchange="setLine('${b.id}','${l.id}','qtyFrom',this.value)">${Object.entries(QTY_FROM).filter(([k]) => k === 'manual' || b.rooms.length).map(([k, v]) => `<option value="${k}" ${k === (l.qtyFrom || 'manual') ? 'selected' : ''}>${v}${k !== 'manual' && !room ? ' (all rooms)' : ''}</option>`).join('')}</select></td>
@@ -879,7 +949,7 @@ function pgReceipt(id) {
   ${r.lines.map(l => `<tr style="${l.skip ? 'opacity:.45' : ''}"><td><input style="width:230px" value="${h(l.desc)}" onchange="setRL('${r.id}','${l.id}','desc',this.value)"></td><td><input class="s" value="${h(l.sku)}" onchange="setRL('${r.id}','${l.id}','sku',this.value)"></td>
    <td class="r"><input class="s" value="${h(l.qty)}" onchange="setRL('${r.id}','${l.id}','qty',this.value)"></td><td><input class="s" value="${h(l.unit)}" onchange="setRL('${r.id}','${l.id}','unit',this.value)"></td>
    <td class="r"><input class="n" value="${h(l.unitPrice)}" onchange="setRL('${r.id}','${l.id}','unitPrice',this.value)">${l.discount ? `<div class="small mute">list ${money(l.listPrice)}</div>` : ''}${l.isReturn ? '<div class="small" style="color:var(--amber)">return</div>' : ''}</td><td class="r">${money(num(l.total))}</td>
-   <td>${l.skip ? '<span class="small mute">not a bid material</span>' : `<select style="max-width:220px" onchange="setRL('${r.id}','${l.id}','itemId',this.value)">${itemOptions(l.itemId)}</select>${l.auto ? ' <span class="pill b" title="Matched from an earlier receipt">auto</span>' : ''}${!l.itemId ? ` <button class="sm ghost" onclick="lineToItem('${r.id}','${l.id}')">New item</button>` : ''}`}</td>
+   <td>${l.skip ? '<span class="small mute">not a bid material</span>' : `${itemBox(l.itemId, 'rl', r.id, l.id, 230)}${l.auto ? ' <span class="pill b" title="Matched from an earlier receipt">auto</span>' : ''}${!l.itemId ? ` <button class="sm ghost" onclick="lineToItem('${r.id}','${l.id}')">New item</button>` : ''}`}</td>
    <td style="white-space:nowrap"><button class="sm ghost" title="Skip — not something you bid (fuel, snacks, tools)" onclick="setRL('${r.id}','${l.id}','skip',${!l.skip})">${l.skip ? 'Use' : 'Skip'}</button><button class="sm danger" onclick="delRL('${r.id}','${l.id}')">✕</button></td></tr>`).join('') || '<tr><td colspan="8" class="mute small">No lines.</td></tr>'}
   </table><div style="padding:10px"><button class="sm ghost" onclick="addRL('${r.id}')">+ Line</button></div></div>`;
 }
@@ -1027,7 +1097,7 @@ async function importJSON(f) { if (!f) return; try { const d = JSON.parse(await 
   if (!confirm(`Replace everything with this export (${d.items.length} items, ${d.receipts.length} receipts, ${d.bids.length} bids)? Current data is replaced.`)) return;
   d._rev = S._rev; S = fill(d); save(); render(); toast('Restored.'); } catch (e) { alert(e.message); } }
 
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox' && !e.target.closest('.modal')) e.target.blur(); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox' && !e.target.classList.contains('acin') && !e.target.closest('.modal')) e.target.blur(); });
 boot();
 </script>
 </body>
