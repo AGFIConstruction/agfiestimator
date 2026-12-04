@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- AGFI Estimator · v13 · Dec 4 2026 -->
+<!-- AGFI Estimator · v14 · Dec 4 2026 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -70,7 +70,7 @@ nav a.on{box-shadow:inset 3px 0 0 var(--green)}
 <script>
 'use strict';
 document.documentElement.dataset.theme = localStorage.getItem('est-theme') || 'slate';
-const VERSION = 'v13 · Dec 4';
+const VERSION = 'v14 · Dec 4';
 const UNITS = ['SF','LF','SY','EA','SQ','HR','GAL','CY','LS'];
 const QTY_FROM = {manual:'Typed in', floor:'Floor SF', ceiling:'Ceiling SF', walls:'Wall SF', perim:'Perimeter LF', floorSY:'Floor SY'};
 const CATS = ['Demo','Framing','Drywall','Paint','Flooring','Tile','Trim/Doors','Cabinets/Counters','Plumbing','Electrical','Roofing','Windows/Shutters','Insulation','Concrete','Exterior','Mold/Water','Misc'];
@@ -172,7 +172,17 @@ setInterval(async () => {  // pick up the contractor's / other browser's work
   try { const d = await api('/api/est-data'); if (d && (d._rev || 0) > (S._rev || 0)) { S = fill(d); localStorage.setItem('est-cache', JSON.stringify(S)); render(); toast('Updated with newer work from another browser.'); } } catch {}
 }, 60000);
 
-function fill(d) { const b = blank(); d = d || {}; for (const k of Object.keys(b)) if (d[k] == null) d[k] = b[k]; d.settings = Object.assign(b.settings, d.settings || {}); d.settings.countyMarkup = Object.assign({ Pasco: 0, Hernando: 0, Pinellas: 0, Hillsborough: 0 }, d.settings.countyMarkup || {}); return d; }
+function fixHD(d) {   // v14: undo the double-counted Home Depot savings in earlier imports
+  let n = 0;
+  (d.receipts || []).forEach(r => { if (r.source !== 'homedepot') return; let touched = false;
+    (r.lines || []).forEach(l => { if (l.hdFix === 2) return;
+      const disc = num(l.discount); if (disc) { const ext = num(l.total) + disc, q = num(l.qty) || 1; l.total = +ext.toFixed(2); l.unitPrice = +(ext / q).toFixed(4); l.saved = +disc.toFixed(2); l.regPrice = 0; n++; touched = true; }
+      delete l.discount; delete l.listPrice; l.hdFix = 2; });
+    if (touched) r.total = +(r.lines || []).reduce((s, l) => s + num(l.total), 0).toFixed(2);
+    r.note = String(r.note || '').replace(' (after paint rewards / discounts)', ''); });
+  return n;
+}
+function fill(d) { const b = blank(); d = d || {}; const fixed = fixHD(d); if (fixed) setTimeout(() => { save(); toast(`Corrected ${fixed} Home Depot receipt line${fixed > 1 ? 's' : ''} that had savings taken off twice.`, 8000); }, 300); for (const k of Object.keys(b)) if (d[k] == null) d[k] = b[k]; d.settings = Object.assign(b.settings, d.settings || {}); d.settings.countyMarkup = Object.assign({ Pasco: 0, Hernando: 0, Pinellas: 0, Hillsborough: 0 }, d.settings.countyMarkup || {}); return d; }
 
 async function boot() {
   const cached = localStorage.getItem('est-cache');
@@ -978,7 +988,7 @@ function pgReceipt(id) {
   <div class="card" style="padding:0"><table><tr><th>As printed</th><th>SKU</th><th class="r">Qty</th><th>Unit</th><th class="r">Unit price</th><th class="r">Total</th><th>Price-list item</th><th></th></tr>
   ${r.lines.map(l => `<tr style="${l.skip ? 'opacity:.45' : ''}"><td><input style="width:230px" value="${h(l.desc)}" onchange="setRL('${r.id}','${l.id}','desc',this.value)"></td><td><input class="s" value="${h(l.sku)}" onchange="setRL('${r.id}','${l.id}','sku',this.value)"></td>
    <td class="r"><input class="s" value="${h(l.qty)}" onchange="setRL('${r.id}','${l.id}','qty',this.value)"></td><td><input class="s" value="${h(l.unit)}" onchange="setRL('${r.id}','${l.id}','unit',this.value)"></td>
-   <td class="r"><input class="n" value="${h(l.unitPrice)}" onchange="setRL('${r.id}','${l.id}','unitPrice',this.value)">${l.discount ? `<div class="small mute">list ${money(l.listPrice)}</div>` : ''}${l.isReturn ? '<div class="small" style="color:var(--amber)">return</div>' : ''}</td><td class="r">${money(num(l.total))}</td>
+   <td class="r"><input class="n" value="${h(l.unitPrice)}" onchange="setRL('${r.id}','${l.id}','unitPrice',this.value)">${l.saved ? `<div class="small mute">saved ${money(l.saved)}${l.regPrice ? ' · reg. ' + money(l.regPrice) : ''}</div>` : ''}${l.isReturn ? '<div class="small" style="color:var(--amber)">return</div>' : ''}</td><td class="r">${money(num(l.total))}</td>
    <td>${l.skip ? '<span class="small mute">not a bid material</span>' : `${itemBox(l.itemId, 'rl', r.id, l.id, 230)}${l.auto ? ' <span class="pill b" title="Matched from an earlier receipt">auto</span>' : ''}${!l.itemId ? ` <button class="sm ghost" onclick="lineToItem('${r.id}','${l.id}')">New item</button>` : ''}`}</td>
    <td style="white-space:nowrap"><button class="sm ghost" title="Skip — not something you bid (fuel, snacks, tools)" onclick="setRL('${r.id}','${l.id}','skip',${!l.skip})">${l.skip ? 'Use' : 'Skip'}</button><button class="sm danger" onclick="delRL('${r.id}','${l.id}')">✕</button></td></tr>`).join('') || '<tr><td colspan="8" class="mute small">No lines.</td></tr>'}
   </table><div style="padding:10px"><button class="sm ghost" onclick="addRL('${r.id}')">+ Line</button></div></div>`;
@@ -1022,17 +1032,19 @@ async function importHD(f) {
     if (have.has(order)) { dup++; return; }
     const g = groups[order] = groups[order] || { id: uid('r'), source: 'homedepot', hdOrder: order, vendor: 'Home Depot #' + get(r, 'Store Number'), date: get(r, 'Date'),
       jobName: get(r, 'Job Name') || get(r, 'Project Name'), purchaser: get(r, 'Purchaser'), lines: [] };
+    // Home Depot's "Extended Retail" is what you PAID — savings are already taken off. The discount columns only report
+    // how much you saved vs. regular price (a $5 delivery can show $94 "discount"), so they are kept as information only.
     const qty = num(get(r, 'Quantity')) || 1, ext = $n(get(r, 'Extended Retail (before discount)')), disc = $n(get(r, 'Program Discount Amount')) + $n(get(r, 'Other Discount Amount'));
-    const paid = ext - disc, dept = get(r, 'Department Name'), isReturn = ext < 0;
+    const paid = ext, dept = get(r, 'Department Name'), isReturn = ext < 0;
     const l = { id: uid('x'), desc: get(r, 'SKU Description') || (isReturn ? '(return)' : ''), sku: get(r, 'SKU Number'), qty, unit: 'EA',
-      unitPrice: +(paid / qty).toFixed(4), total: +paid.toFixed(2), listPrice: +(ext / qty).toFixed(2), discount: +disc.toFixed(2), dept, cls: get(r, 'Class Name'), itemId: '' };
+      unitPrice: +(paid / qty).toFixed(4), total: +paid.toFixed(2), saved: +disc.toFixed(2), regPrice: disc ? +((ext + disc) / qty).toFixed(2) : 0, hdFix: 2, dept, cls: get(r, 'Class Name'), itemId: '' };
     if (isReturn) { l.skip = true; l.isReturn = true; } else if (HD_SKIP_DEPTS.includes(dept)) { l.skip = true; skipped++; }
     g.lines.push(l); lines++;
   });
   const list = Object.values(groups);
   list.forEach(g => { g.total = +g.lines.reduce((s, l) => s + l.total, 0).toFixed(2); g.note = 'Pre-tax. Imported from Home Depot purchase history' + (g.lines.some(l => l.isReturn) ? ' · includes a return' : ''); autoMatch(g); });
   if (!list.length) return alert(dup ? `Nothing new — all ${dup} lines were already imported.` : 'No purchase lines found in that file.');
-  if (!confirm(`Import ${list.length} Home Depot purchase(s), ${lines} lines?\n\n• Prices use what you actually paid (after paint rewards / discounts), before tax.\n• ${skipped} fee / garden / household lines are pre-marked "skip" (you can un-skip).\n• Returns are kept for the record but never used as prices.${dup ? `\n• ${dup} lines already imported were left out.` : ''}`)) return;
+  if (!confirm(`Import ${list.length} Home Depot purchase(s), ${lines} lines?\n\n• Prices are what you actually paid (Home Depot's price column), before tax.\n• ${skipped} fee / garden / household lines are pre-marked "skip" (you can un-skip).\n• Returns are kept for the record but never used as prices.${dup ? `\n• ${dup} lines already imported were left out.` : ''}`)) return;
   S.receipts.push(...list); save(); location.hash = '#/skus'; render();
 }
 
