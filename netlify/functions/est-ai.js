@@ -85,28 +85,46 @@ export default async (req) => {
     if (b.mode === 'price') {
       if (!b.name) return json({ error: 'name required' }, 400);
       const region = b.region || 'Hudson, FL (Pasco and Hernando County)';
-      const sold = b.buyUnit ? `It is usually bought per ${b.buyUnit}${b.perBuyUnit ? ` (= ${b.perBuyUnit} ${b.unit})` : ''}.` : '';
-      const prompt = `Find the current retail/contractor price range for this construction material near ${region}:
-"${b.name}" (category: ${b.category || 'n/a'}). ${sold}
-Search supplier sites (Home Depot, Lowe's, local supply houses, manufacturer list prices). Prefer prices shown for Florida stores.
-Give the range per ${b.buyUnit || b.unit || 'unit'}, before tax. If you cannot find real prices, say so — do NOT guess.
+      const per = b.buyUnit || b.unit || 'each';
+      const sold = b.buyUnit ? `It is bought per ${b.buyUnit}${b.perBuyUnit && +b.perBuyUnit !== 1 ? ` (= ${b.perBuyUnit} ${b.unit})` : ''}.` : '';
+      const prompt = `Find what this construction material costs RIGHT NOW at stores near ${region}:
+"${b.name}"${b.sku ? ` (Home Depot SKU ${b.sku})` : ''} — category: ${b.category || 'n/a'}. ${sold}
+Check, in this order:
+1. Home Depot (homedepot.com) — the same product if possible.
+2. Lowe's (lowes.com) — the same or the closest equivalent (same size, grade and type).
+3. One or two local or trade suppliers that serve Pasco/Hernando County (for example 84 Lumber, a local lumber yard, Sherwin-Williams for paint, Ferguson or Hughes for plumbing, City Electric Supply or Graybar for electrical, Floor & Decor for flooring/tile) — only where that kind of store sells this item.
+Use the price per ${per}, before tax, as shown on the store's page. Skip sale prices that need a coupon or a membership, and skip bulk/pallet pricing.
+If you cannot see a real current price for a store, leave that store out. NEVER estimate or guess a price.
 Reply at the end with ONLY one JSON object:
-{"low": number or null, "high": number or null, "per": "${b.buyUnit || b.unit || 'unit'}", "found": true/false,
- "basis": one sentence on what the range is based on,
- "sources": [{"name": "...", "url": "...", "price": number}] (max 5)}`;
-      const body = {
-        model: process.env.PRICE_MODEL || 'claude-sonnet-5-5', max_tokens: 3000,
-        messages: [{ role: 'user', content: prompt }],
-        tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }]
-      };
-      let d;
-      try { d = await callClaude(body); }
-      catch (e) {
-        // Web search not enabled on the API account: answer honestly that nothing was checked.
-        return json({ error: 'Web price search failed: ' + e.message + ' — turn on web search for your API key in console.anthropic.com, or skip AI ranges.' }, 502);
+{"per": "${per}", "found": true/false,
+ "stores": [{"store": "Home Depot" | "Lowe's" | store name, "product": exact product name you priced, "price": number, "url": "link to the product page",
+             "match": "same" | "equivalent", "note": "e.g. in stock at Port Richey, online only, price varies by store" }],
+ "low": lowest price in stores or null, "high": highest price in stores or null,
+ "basis": one short sentence on how reliable this is}`;
+      const loc = { type: 'approximate', city: 'Hudson', region: 'Florida', country: 'US', timezone: 'America/New_York' };
+      const tryTools = [{ type: 'web_search_20260209', name: 'web_search', max_uses: 6, user_location: loc },
+                        { type: 'web_search_20250305', name: 'web_search', max_uses: 6, user_location: loc }];
+      let d = null, lastErr = null;
+      for (const tool of tryTools) {
+        try {
+          let messages = [{ role: 'user', content: prompt }];
+          d = await callClaude({ model: process.env.PRICE_MODEL || 'claude-sonnet-5-5', max_tokens: 4000, messages, tools: [tool] });
+          // long searches can pause; continue them (up to 3 times)
+          for (let i = 0; i < 3 && d.stop_reason === 'pause_turn'; i++) {
+            messages = [...messages, { role: 'assistant', content: d.content }];
+            d = await callClaude({ model: process.env.PRICE_MODEL || 'claude-sonnet-5-5', max_tokens: 4000, messages, tools: [tool] });
+          }
+          break;
+        } catch (e) { lastErr = e; d = null; if (e.status !== 400) break; }   // 400 = this tool version isn't available → try the next
       }
+      if (!d) return json({ error: 'Web price search failed: ' + (lastErr && lastErr.message) + ' — web search must be turned on for your API key (console.anthropic.com → Settings → Privacy / Web search).' }, 502);
       const out = lastJson(d);
-      if (!out) return json({ error: 'No usable price result came back.' }, 422);
+      if (!out) return json({ error: 'No usable price result came back — try again.' }, 422);
+      out.stores = (Array.isArray(out.stores) ? out.stores : []).filter(x => x && Number(x.price) > 0 && /^https?:\/\//.test(String(x.url || '')));
+      const prices = out.stores.map(x => Number(x.price));
+      out.low = prices.length ? Math.min(...prices) : null; out.high = prices.length ? Math.max(...prices) : null;
+      out.found = prices.length > 0;
+      out.sources = out.stores.map(x => ({ name: x.store + ' — ' + (x.product || ''), url: x.url, price: x.price }));
       out.checkedAt = new Date().toISOString().slice(0, 10);
       return json({ ok: true, range: out });
     }

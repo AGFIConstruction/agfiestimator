@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- AGFI Estimator · v14 · Dec 4 2026 -->
+<!-- AGFI Estimator · v15 · Dec 4 2026 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -70,7 +70,7 @@ nav a.on{box-shadow:inset 3px 0 0 var(--green)}
 <script>
 'use strict';
 document.documentElement.dataset.theme = localStorage.getItem('est-theme') || 'slate';
-const VERSION = 'v14 · Dec 4';
+const VERSION = 'v15 · Dec 4';
 const UNITS = ['SF','LF','SY','EA','SQ','HR','GAL','CY','LS'];
 const QTY_FROM = {manual:'Typed in', floor:'Floor SF', ceiling:'Ceiling SF', walls:'Wall SF', perim:'Perimeter LF', floorSY:'Floor SY'};
 const CATS = ['Demo','Framing','Drywall','Paint','Flooring','Tile','Trim/Doors','Cabinets/Counters','Plumbing','Electrical','Roofing','Windows/Shutters','Insulation','Concrete','Exterior','Mold/Water','Misc'];
@@ -238,7 +238,9 @@ function priceInfo(it) {
   return { cost, src, date, age, stale: cost == null || age == null || age > num(st.staleDays), last, avg, quote, hist, qs, nBuys: hist.length };
 }
 // AI range is per buy unit → per item unit
-function aiPer(it) { const a = it.ai; if (!a || a.low == null) return null; const per = num(it.perBuyUnit) || 1; return { low: a.low / per, high: (a.high ?? a.low) / per, date: a.checkedAt }; }
+function aiPer(it) { const a = it.ai; if (!a) return null; const ps = (a.stores || []).map(x => num(x.price)).filter(x => x > 0);
+  const low = ps.length ? Math.min(...ps) : a.low, high = ps.length ? Math.max(...ps) : (a.high ?? a.low); if (low == null) return null;
+  const per = num(it.perBuyUnit) || 1, st = (a.stores || []).find(x => num(x.price) === low); return { low: low / per, high: high / per, date: a.checkedAt, store: st ? st.store : '' }; }
 
 // ---------- bid math ----------
 function roomM(r) {
@@ -807,16 +809,45 @@ function pgItems() {
   <p class="mute small">Every item is priced per <b>bid unit</b> (SF, LF, EA…). If you buy it a different way (a sheet, a box, a gallon), set "bid units per buy unit" and receipt prices convert automatically.</p>
   <div class="row" style="margin-bottom:12px"><button onclick="newItem()">+ New item</button><input placeholder="Search…" value="${h(S._itemQ || '')}" oninput="S._itemQ=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{pgItems();const e=document.querySelector('#page input[placeholder=&quot;Search…&quot;]');e.focus();e.setSelectionRange(99,99)},250)">
   <select onchange="S._itemCat=this.value;pgItems()"><option value="">All categories</option>${CATS.map(c => `<option ${c === cf ? 'selected' : ''}>${c}</option>`).join('')}</select>
-  <button class="ghost" onclick="aiAll()">Check AI ranges for items with none</button></div>
+  <button class="ghost" onclick="checkMarketMany([...document.querySelectorAll('.itck:checked')].map(c=>c.dataset.id))">Check market for ticked</button></div>
   <div class="row" style="margin-bottom:8px"><button class="sm ghost" onclick="document.querySelectorAll('.itck').forEach(c=>c.checked=true);itSel()">Tick all ${list.length} shown</button><button class="sm ghost" onclick="document.querySelectorAll('.itck').forEach(c=>c.checked=false);itSel()">Untick all</button>
    <button class="sm danger" id="itdel" onclick="askDeleteItems([...document.querySelectorAll('.itck:checked')].map(c=>c.dataset.id))" disabled>Delete ticked</button></div>
-  <div class="card" style="padding:0"><table><tr><th style="width:28px"></th><th>Item</th><th>Category</th><th>Unit</th><th class="r">Hrs/unit</th><th class="r">Waste</th><th class="r">Cost used</th><th>From</th><th class="r">Last paid</th><th class="r">Quote</th><th class="r">AI range</th><th class="r">Customer $</th><th></th></tr>
+  <div class="card" style="padding:0"><table><tr><th style="width:28px"></th><th>Item</th><th>Category</th><th>Unit</th><th class="r">Hrs/unit</th><th class="r">Waste</th><th class="r">Cost used</th><th>From</th><th class="r">Last paid</th><th class="r">Quote</th><th>Market <span class="pill a" title="Searched on the web — open the links before trusting a number">verify</span></th><th class="r">Customer $</th><th></th></tr>
   ${list.map(i => { const p = priceInfo(i), a = aiPer(i), out = a && p.cost != null && (p.cost < a.low * .8 || p.cost > a.high * 1.2);
     return `<tr class="click" onclick="location.hash='#/item/${i.id}'"><td onclick="event.stopPropagation()"><input type="checkbox" class="itck" data-id="${i.id}" onchange="itSel()"></td><td>${h(i.name)}</td><td class="mute">${h(i.cat)}</td><td>${h(i.unit)}</td><td class="r">${num(i.hrsPerUnit) || '<span class="pill a">0</span>'}</td><td class="r">${num(i.waste)}%</td>
     <td class="r"><b>${p.cost != null ? money(p.cost) : '—'}</b></td><td class="small">${p.cost == null ? '<span class="pill r">no price</span>' : h(p.src) + (p.stale ? ' <span class="pill a">' + (p.age == null ? 'undated' : p.age + 'd old') + '</span>' : '')}</td>
     <td class="r">${p.last ? money(p.last.cost) : '—'}</td><td class="r">${p.quote ? money(p.quote.cost) : '—'}</td>
-    <td class="r ${out ? '' : 'mute'}">${a ? money(a.low) + '–' + money(a.high) + (out ? ' <span class="pill a">check</span>' : '') : '—'}</td><td class="r">${num(i.sellPrice) ? money(num(i.sellPrice)) : '—'}</td><td class="r" onclick="event.stopPropagation()"><button class="sm danger" title="Delete" onclick="askDeleteItems(['${i.id}'])">✕</button></td></tr>`; }).join('') || '<tr><td colspan="13" class="mute">No items yet. Add them here, or upload receipts and turn their lines into items.</td></tr>'}</table></div>`;
+    <td onclick="event.stopPropagation()" style="min-width:190px">${marketCell(i, p)}</td><td class="r">${num(i.sellPrice) ? money(num(i.sellPrice)) : '—'}</td><td class="r" onclick="event.stopPropagation()"><button class="sm danger" title="Delete" onclick="askDeleteItems(['${i.id}'])">✕</button></td></tr>`; }).join('') || '<tr><td colspan="13" class="mute">No items yet. Add them here, or upload receipts and turn their lines into items.</td></tr>'}</table></div>`;
 }
+
+// ---------- MARKET PRICE CHECK (Home Depot, Lowe's, local stores) ----------
+const mkBusy = new Set();
+function marketCell(i, p) {
+  if (mkBusy.has(i.id)) return '<span class="small mute">Searching stores… (20–40 s)</span>';
+  const a = i.ai, perU = num(i.perBuyUnit) || 1, btn = `<button class="sm ghost" onclick="checkMarket('${i.id}')">${a ? 'Recheck' : 'Check'}</button>`;
+  if (!a) return btn;
+  const st = (a.stores || []).slice().sort((x, y) => num(x.price) - num(y.price));
+  if (!st.length) return `<span class="small mute">No prices found ${h(a.checkedAt || '')}</span> ${btn}`;
+  const low = st[0], lowU = num(low.price) / perU, cheaper = p.cost != null && lowU < p.cost * 0.9;
+  const short = n => /home depot/i.test(n) ? 'HD' : /lowe/i.test(n) ? "Lowe's" : n;
+  return `<div class="small">${st.slice(0, 3).map(x => `<a href="${h(x.url)}" target="_blank" rel="noopener" title="${h(x.product || '')}${x.note ? ' — ' + h(x.note) : ''}">${h(short(x.store))} ${money(num(x.price) / perU)}</a>${x.match === 'equivalent' ? '<span class="mute">*</span>' : ''}`).join(' · ')}</div>
+   <div class="small mute">${h(a.checkedAt || '')} ${cheaper ? `<span class="pill a">${h(short(low.store))} ${Math.round((1 - lowU / p.cost) * 100)}% cheaper</span>` : ''} ${btn}</div>`;
+}
+async function checkMarket(id, quiet) {
+  const i = item(id); if (!i || mkBusy.has(id)) return false; mkBusy.add(id); if (!quiet) render();
+  try { const d = await api('/api/est-ai', { method: 'POST', body: JSON.stringify({ mode: 'price', name: i.name, sku: i.sku, unit: i.unit, buyUnit: i.buyUnit, perBuyUnit: i.perBuyUnit, category: i.cat, region: S.settings.region }) });
+    i.ai = d.range; save(); return true;
+  } catch (e) { if (!quiet) toast('Market check failed: ' + e.message, 7000); return false; }
+  finally { mkBusy.delete(id); const y = scrollY; if (route().page === 'items' || route().page === 'item') { render(); scrollTo(0, y); } }
+}
+async function checkMarketMany(ids) {
+  if (!ids.length) return toast('Nothing to check.');
+  if (!confirm(`Check ${ids.length} item(s) at Home Depot, Lowe's and local stores?\\n\\nAbout 5–15¢ each on your Anthropic account (searches + reading), 20–40 seconds each, 2 at a time. Keep this tab open.`)) return;
+  let ok = 0, n = 0; const q = ids.slice();
+  const worker = async () => { while (q.length) { const id = q.shift(); n++; toast(`Checking ${n} of ${ids.length}…`, 60000); if (await checkMarket(id, true)) ok++; } };
+  await Promise.all([worker(), worker()]); toast(`Done — ${ok} of ${ids.length} checked.`, 6000); render();
+}
+
 function newItem(fromLine) {
   const it = { id: uid('i'), name: 'New item', cat: 'Misc', unit: 'EA', buyUnit: '', perBuyUnit: 1, hrsPerUnit: '', waste: 0, priceSource: 'auto', manualCost: '', quotes: [], propText: '', defaultQtyFrom: 'manual', sku: '' };
   if (fromLine) Object.assign(it, fromLine);
@@ -856,7 +887,7 @@ function pgItem(id) {
   <div class="kpis" style="margin-top:12px"><div class="kpi"><div class="l">Cost used on bids</div><div class="v">${p.cost != null ? money(p.cost) : '—'}<span class="small mute"> /${h(i.unit)}</span></div><div class="small mute">${h(p.src)} ${p.date ? '· ' + h(p.date) : ''}</div></div>
   <div class="kpi"><div class="l">Last paid</div><div class="v">${p.last ? money(p.last.cost) : '—'}</div><div class="small mute">${p.last ? h(p.last.vendor + ' · ' + p.last.date) : 'no receipts matched'}</div></div>
   <div class="kpi"><div class="l">Average (${S.settings.avgDays} days)</div><div class="v">${p.avg != null ? money(p.avg) : '—'}</div><div class="small mute">${p.nBuys} purchase(s) total</div></div>
-  <div class="kpi"><div class="l">AI range (verify)</div><div class="v">${a ? money(a.low) + '–' + money(a.high) : '—'}</div><div class="small mute">${a ? 'checked ' + h(a.date) : ''}</div></div></div>
+  <div class="kpi"><div class="l">Market low (verify)</div><div class="v">${a ? money(a.low) : '—'}<span class="small mute"> /${h(i.unit)}</span></div><div class="small mute">${a ? h(a.store) + ' · checked ' + h(a.date) + (a.high > a.low ? ' · high ' + money(a.high) : '') : 'not checked'}</div></div></div>
   <div class="card"><div class="row">${f('name', 'Name', 'style="min-width:260px"')}
    <label>Category<select onchange="setI('${i.id}','cat',this.value)">${CATS.map(c => `<option ${c === i.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
    <label>Bid unit<select onchange="setI('${i.id}','unit',this.value)">${UNITS.map(u => `<option ${u === i.unit ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
@@ -868,16 +899,19 @@ function pgItem(id) {
   <div class="row" style="margin-top:10px">${f('sellPrice', `Customer price per ${h(i.unit)} (installed)`, 'class="n"')}
    ${(() => { const w = num(S.settings.wage), oh = num(S.settings.ohPerHr), c = (p.cost || 0) * (1 + num(i.waste) / 100) * (1 + num(S.settings.taxPct) / 100) + num(i.hrsPerUnit) * (w + oh), sp = num(i.sellPrice);
       return `<span class="small mute">Your installed cost ≈ <b>${money(c)}</b>/${h(i.unit)} (material + waste + tax + labor + overhead)${sp ? ` → margin at your price: <b style="color:${sp < c ? 'var(--red)' : 'var(--green)'}">${pct((sp - c) / sp)}</b>` : ''}${!w ? ' — set crew wage in Settings for a real number' : ''}</span>`; })()}</div>
-  <div style="margin-top:10px">${f('propText', 'Wording on proposal (blank = item name)', 'style="width:100%"')}</div>
+  <div class="row" style="margin-top:10px">${f('propText', 'Wording on proposal (blank = item name)', 'style="width:100%;min-width:420px"')}</div>
   ${i.unitGuessed ? `<p class="small" style="color:var(--amber)">Bid unit was guessed from the description (${num(i.perBuyUnit)} ${h(i.unit)} per ${h(i.buyUnit)}). Check it, then <a href="#" onclick="setI('${i.id}','unitGuessed',false);return false">mark as checked</a>.</p>` : ''}${(i.hrsLog || []).length ? `<p class="small mute">Hours/unit changes: ${i.hrsLog.map(x => `${h(x.date)} ${x.from}→${x.to} (${h(x.bid)})`).join(' · ')}</p>` : ''}</div>
   <div class="grid2"><div class="card"><h2 style="margin-top:0">Supplier quotes</h2><p class="small mute">Price per ${h(i.buyUnit || i.unit)}, before tax.</p>
    <div class="row"><input id="qs" placeholder="Supplier" style="width:130px"><input id="qp" class="n" placeholder="$"><input id="qd" type="date" value="${today()}"><input id="qn" placeholder="Note" style="width:110px"><button class="sm" onclick="addQuote('${i.id}')">Add</button></div>
    <table style="margin-top:8px">${p.qs.map(q => `<tr><td>${h(q.date)}</td><td>${h(q.supplier)}</td><td class="r">${money(num(q.price))}</td><td class="r mute">${money(q.cost)}/${h(i.unit)}</td><td class="small">${h(q.note)}</td><td><button class="sm danger" onclick="delQuote('${i.id}','${q.id}')">✕</button></td></tr>`).join('') || '<tr><td class="mute small">No quotes yet.</td></tr>'}</table></div>
-  <div class="card"><h2 style="margin-top:0">AI market range <span class="pill a">verify</span></h2>
-   ${i.ai ? `<p>${i.ai.found === false ? '<b>No reliable prices found.</b> ' : `<b>${money(num(i.ai.low))} – ${money(num(i.ai.high ?? i.ai.low))}</b> per ${h(i.ai.per)} · checked ${h(i.ai.checkedAt)}<br>`}<span class="small mute">${h(i.ai.basis)}</span></p>
-     <ul class="small">${(i.ai.sources || []).map(s => `<li><a href="${h(s.url)}" target="_blank" rel="noopener">${h(s.name)}</a>${s.price ? ' — ' + money(num(s.price)) : ''}</li>`).join('')}</ul>` : '<p class="mute small">Not checked yet.</p>'}
-   <button class="sm" id="aib" onclick="aiRange('${i.id}')">${i.ai ? 'Check again' : 'Check market range'}</button>
-   <p class="small mute">Searches supplier sites for this item. Use it to spot a price that looks way off — never as the bid price on its own. Open the links before trusting a number.</p></div></div>
+  <div class="card"><h2 style="margin-top:0">Market prices <span class="pill a">verify</span></h2>
+   ${mkBusy.has(i.id) ? '<p class="mute">Searching Home Depot, Lowe\'s and local stores… (20–40 s)</p>' : i.ai ? `
+   ${(i.ai.stores || []).length ? `<table><tr><th>Store</th><th>Product priced</th><th class="r">Per ${h(i.ai.per || i.buyUnit || i.unit)}</th><th class="r">Per ${h(i.unit)}</th></tr>
+     ${(i.ai.stores || []).slice().sort((x, y) => num(x.price) - num(y.price)).map(x => `<tr><td>${h(x.store)}${x.match === 'equivalent' ? ' <span class="pill">similar</span>' : ''}</td><td class="small"><a href="${h(x.url)}" target="_blank" rel="noopener">${h(x.product || 'open')}</a>${x.note ? `<div class="mute">${h(x.note)}</div>` : ''}</td><td class="r">${money(num(x.price))}</td><td class="r">${money(num(x.price) / (num(i.perBuyUnit) || 1))}</td></tr>`).join('')}</table>`
+     : '<p><b>No current prices found.</b></p>'}
+   <p class="small mute">Checked ${h(i.ai.checkedAt || '')}. ${h(i.ai.basis || '')} Your cost: <b>${p.cost != null ? money(p.cost) + '/' + h(i.unit) : 'none yet'}</b>.</p>` : '<p class="mute small">Not checked yet.</p>'}
+   <button class="sm" onclick="checkMarket('${i.id}')" ${mkBusy.has(i.id) ? 'disabled' : ''}>${i.ai ? 'Check again' : 'Check Home Depot, Lowe\'s & local'}</button>
+   <p class="small mute">Searched on the web for stores near ${h(S.settings.region)}. Store prices change and differ by location, and "similar" means not the exact same product — open the link before trusting a number.</p></div></div>
   <div class="card"><h2 style="margin-top:0">Purchase history</h2><table><tr><th>Date</th><th>Vendor</th><th>As printed</th><th class="r">Paid per ${h(i.buyUnit || i.unit)}</th><th class="r">Per ${h(i.unit)}</th></tr>
    ${p.hist.map(x => `<tr class="click" onclick="location.hash='#/receipt/${x.receiptId}'"><td>${h(x.date)}</td><td>${h(x.vendor)}</td><td class="small">${h(x.desc)}</td><td class="r">${money(x.buyPrice)}</td><td class="r">${money(x.cost)}</td></tr>`).join('') || '<tr><td colspan="5" class="mute small">No receipt lines matched to this item yet.</td></tr>'}</table></div>`;
 }
