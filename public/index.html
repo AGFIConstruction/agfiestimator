@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- AGFI Estimator · v17 · Dec 4 2026 -->
+<!-- AGFI Estimator · v18 · Dec 4 2026 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -70,7 +70,7 @@ nav a.on{box-shadow:inset 3px 0 0 var(--green)}
 <script>
 'use strict';
 document.documentElement.dataset.theme = localStorage.getItem('est-theme') || 'slate';
-const VERSION = 'v17 · Dec 4';
+const VERSION = 'v18 · Dec 4';
 const UNITS = ['SF','LF','SY','EA','SQ','HR','GAL','CY','LS'];
 const QTY_FROM = {manual:'Typed in', floor:'Floor SF', ceiling:'Ceiling SF', walls:'Wall SF', perim:'Perimeter LF', floorSY:'Floor SY'};
 const CATS = ['Demo','Framing','Drywall','Paint','Flooring','Tile','Trim/Doors','Cabinets/Counters','Plumbing','Electrical','Roofing','Windows/Shutters','Insulation','Concrete','Exterior','Mold/Water','Misc'];
@@ -809,7 +809,7 @@ function pgItems() {
   <p class="mute small">Every item is priced per <b>bid unit</b> (SF, LF, EA…). If you buy it a different way (a sheet, a box, a gallon), set "bid units per buy unit" and receipt prices convert automatically.</p>
   <div class="row" style="margin-bottom:12px"><button onclick="newItem()">+ New item</button><input placeholder="Search…" value="${h(S._itemQ || '')}" oninput="S._itemQ=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{pgItems();const e=document.querySelector('#page input[placeholder=&quot;Search…&quot;]');e.focus();e.setSelectionRange(99,99)},250)">
   <select onchange="S._itemCat=this.value;pgItems()"><option value="">All categories</option>${CATS.map(c => `<option ${c === cf ? 'selected' : ''}>${c}</option>`).join('')}</select>
-  <button class="ghost" onclick="checkMarketMany([...document.querySelectorAll('.itck:checked')].map(c=>c.dataset.id))">Check market for ticked</button></div>
+  ${S.settings.aiMarket === false ? '' : `<button class="ghost" onclick="checkMarketMany([...document.querySelectorAll('.itck:checked')].map(c=>c.dataset.id))">AI check ticked (paid)</button>`}</div>
   <div class="row" style="margin-bottom:8px"><button class="sm ghost" onclick="document.querySelectorAll('.itck').forEach(c=>c.checked=true);itSel()">Tick all ${list.length} shown</button><button class="sm ghost" onclick="document.querySelectorAll('.itck').forEach(c=>c.checked=false);itSel()">Untick all</button>
    <button class="sm danger" id="itdel" onclick="askDeleteItems([...document.querySelectorAll('.itck:checked')].map(c=>c.dataset.id))" disabled>Delete ticked</button></div>
   <div class="card" style="padding:0"><table><tr><th style="width:28px"></th><th>Item</th><th>Category</th><th>Unit</th><th class="r">Hrs/unit</th><th class="r">Waste</th><th class="r">Cost used</th><th>From</th><th class="r">Last paid</th><th class="r">Quote</th><th>Market <span class="pill a" title="Searched on the web — open the links before trusting a number">verify</span></th><th class="r">Customer $</th><th></th></tr>
@@ -824,16 +824,31 @@ function pgItems() {
 const mkBusy = new Set();
 function marketCell(i, p) {
   if (mkBusy.has(i.id)) return '<span class="small mute">Searching stores… (20–40 s)</span>';
-  const a = i.ai, perU = num(i.perBuyUnit) || 1, btn = `<button class="sm ghost" onclick="checkMarket('${i.id}')">${a ? 'Recheck' : 'Check'}</button>`;
-  if (!a) return btn;
+  const free = `<div class="small">${freeLinks(i)}</div>`;
+  const a = i.ai, perU = num(i.perBuyUnit) || 1, btn = S.settings.aiMarket === false ? '' : `<button class="sm ghost" title="Paid: about 10–20¢ from your Anthropic credits" onclick="checkMarket('${i.id}')">${a ? 'AI recheck' : 'AI check ¢'}</button>`;
+  if (!a) return free + btn;
   const st = (a.stores || []).slice().sort((x, y) => num(x.price) - num(y.price));
-  if (!st.length) return `<span class="small mute">No prices found ${h(a.checkedAt || '')}</span> ${btn}`;
+  if (!st.length) return `${free}<span class="small mute">AI: none found ${h(a.checkedAt || '')}</span> ${btn}`;
   const same = st.filter(x => x.match !== 'equivalent'), low = same[0] || st[0], lowU = num(low.price) / perU, cheaper = !!same.length && p.cost != null && lowU < p.cost * 0.9;
   const short = n => /home depot/i.test(n) ? 'HD' : /lowe/i.test(n) ? "Lowe's" : n;
   return `<div class="small">${st.slice(0, 3).map(x => `<a href="${h(x.url)}" target="_blank" rel="noopener" title="${h(x.product || '')}${x.note ? ' — ' + h(x.note) : ''}">${h(short(x.store))} ${money(num(x.price) / perU)}</a>${x.match === 'equivalent' ? '<span class="mute">*</span>' : ''}`).join(' · ')}</div>
-   <div class="small mute">${h(a.checkedAt || '')} ${cheaper ? `<span class="pill a">${h(short(low.store))} ${Math.round((1 - lowU / p.cost) * 100)}% cheaper</span>` : ''} ${btn}</div>`;
+   ${free}<div class="small mute">${h(a.checkedAt || '')} ${cheaper ? `<span class="pill a">${h(short(low.store))} ${Math.round((1 - lowU / p.cost) * 100)}% cheaper</span>` : ''} ${btn}</div>`;
 }
 
+
+// ---------- FREE price lookups: open the store's own search, type the price you see ----------
+function cleanQ(n) { return String(n || '').replace(/\([^)]*\)/g, ' ').replace(/[^\w\s./-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90); }
+function storeLinks(i) {
+  const q = encodeURIComponent(cleanQ(i.name));
+  return [['HD', `https://www.homedepot.com/s/${encodeURIComponent(i.sku || cleanQ(i.name))}`], ["Lowe's", `https://www.lowes.com/search?searchTerm=${q}`],
+          ['Google', `https://www.google.com/search?tbm=shop&q=${q}${encodeURIComponent(' Hudson FL')}`]];
+}
+function freeLinks(i) { return storeLinks(i).map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${n}</a>`).join(' · '); }
+function quickQuote(id) {
+  const i = item(id), st = $('#qq-st').value.trim() || 'Store', pr = num($('#qq-pr').value);
+  if (!pr) return alert(`Type the price per ${i.buyUnit || i.unit} you saw.`);
+  (i.quotes = i.quotes || []).push({ id: uid('q'), supplier: st, price: pr, date: today(), note: 'looked up online' }); save(); render(); toast(`Saved ${st} ${money(pr)} — bids can use it now.`);
+}
 function mkWrong(id, url) { const i = item(id); if (!i || !i.ai) return; const x = (i.ai.stores || []).find(s => s.url === url); if (!x) return;
   const right = prompt(`Remove ${x.store}'s ${money(num(x.price))} from this item.\n\nIf you know the right ${x.store} price per ${i.ai.per || i.buyUnit || i.unit}, type it and it will be saved as a supplier quote (leave blank to just remove it):`, '');
   if (right === null) return;
@@ -927,7 +942,12 @@ function pgItem(id) {
   <div class="grid2"><div class="card"><h2 style="margin-top:0">Supplier quotes</h2><p class="small mute">Price per ${h(i.buyUnit || i.unit)}, before tax.</p>
    <div class="row"><input id="qs" placeholder="Supplier" style="width:130px"><input id="qp" class="n" placeholder="$"><input id="qd" type="date" value="${today()}"><input id="qn" placeholder="Note" style="width:110px"><button class="sm" onclick="addQuote('${i.id}')">Add</button></div>
    <table style="margin-top:8px">${p.qs.map(q => `<tr><td>${h(q.date)}</td><td>${h(q.supplier)}</td><td class="r">${money(num(q.price))}</td><td class="r mute">${money(q.cost)}/${h(i.unit)}</td><td class="small">${h(q.note)}</td><td><button class="sm danger" onclick="delQuote('${i.id}','${q.id}')">✕</button></td></tr>`).join('') || '<tr><td class="mute small">No quotes yet.</td></tr>'}</table></div>
-  <div class="card"><h2 style="margin-top:0">Market prices <span class="pill a">verify</span></h2>
+  <div class="card"><h2 style="margin-top:0">Market prices</h2>
+   <div style="padding:10px;border:1px dashed var(--line);border-radius:8px;margin-bottom:10px"><b>Free lookup:</b> open ${storeLinks(i).map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener"><button class="sm ghost">${n} ↗</button></a>`).join(' ')}
+    <div class="row" style="margin-top:8px"><select id="qq-st"><option>Home Depot</option><option>Lowe's</option><option>84 Lumber</option><option>Sherwin-Williams</option><option>Ferguson</option><option>Floor &amp; Decor</option><option>Other</option></select>
+    <input id="qq-pr" class="n" placeholder="$ per ${h(i.buyUnit || i.unit)}" onkeydown="if(event.key==='Enter'){event.preventDefault();quickQuote('${i.id}')}"><button class="sm" onclick="quickQuote('${i.id}')">Save price</button></div>
+    <div class="small mute" style="margin-top:4px">Saved as a dated supplier quote — bids use it when it's your newest price.</div></div>
+   ${S.settings.aiMarket === false ? '' : '<div class="small mute" style="margin-bottom:6px">AI check (paid, ≈10–20¢) <span class="pill a">verify</span></div>'}
    ${mkBusy.has(i.id) ? '<p class="mute">Searching Home Depot, Lowe\'s and local stores… (20–40 s)</p>' : i.ai ? `
    ${(i.ai.stores || []).length ? `<table><tr><th>Store</th><th>Product priced</th><th class="r">Per ${h(i.ai.per || i.buyUnit || i.unit)}</th><th class="r">Per ${h(i.unit)}</th><th></th></tr>
      ${(i.ai.stores || []).slice().sort((x, y) => num(x.price) - num(y.price)).map(x => `<tr><td>${h(x.store)}${x.match === 'equivalent' ? ' <span class="pill">similar</span>' : ''}</td><td class="small"><a href="${h(x.url)}" target="_blank" rel="noopener">${h(x.product || 'open')}</a>${x.note ? `<div class="mute">${h(x.note)}</div>` : ''}</td><td class="r">${money(num(x.price))}${x.evidence ? `<div class="small mute" title="Text read on the store's page">"${h(String(x.evidence).slice(0, 40))}"</div>` : ''}</td><td class="r">${money(num(x.price) / (num(i.perBuyUnit) || 1))}</td>
@@ -935,7 +955,7 @@ function pgItem(id) {
      : '<p><b>No current prices found.</b></p>'}
    ${(i.ai.dropped || []).length ? `<p class="small mute">Left out (no price visible on the store's page): ${h(i.ai.dropped.join(', '))}.</p>` : ''}
    <p class="small mute">Checked ${h(i.ai.checkedAt || '')}. ${h(i.ai.basis || '')} Your cost: <b>${p.cost != null ? money(p.cost) + '/' + h(i.unit) : 'none yet'}</b>.</p>` : '<p class="mute small">Not checked yet.</p>'}
-   <button class="sm" onclick="checkMarket('${i.id}')" ${mkBusy.has(i.id) ? 'disabled' : ''}>${i.ai ? 'Check again' : 'Check Home Depot, Lowe\'s & local'}</button>
+   ${S.settings.aiMarket === false ? '' : `<button class="sm" onclick="checkMarket('${i.id}')" ${mkBusy.has(i.id) ? 'disabled' : ''}>${i.ai ? 'AI check again' : 'AI check Home Depot, Lowe\'s & local (≈10–20¢)'}</button>`}
    <p class="small mute">Searched on the web for stores near ${h(S.settings.region)}. Store prices change and differ by location, and "similar" means not the exact same product — open the link before trusting a number.</p></div></div>
   <div class="card"><h2 style="margin-top:0">Purchase history</h2><table><tr><th>Date</th><th>Vendor</th><th>As printed</th><th class="r">Paid per ${h(i.buyUnit || i.unit)}</th><th class="r">Per ${h(i.unit)}</th></tr>
    ${p.hist.map(x => `<tr class="click" onclick="location.hash='#/receipt/${x.receiptId}'"><td>${h(x.date)}</td><td>${h(x.vendor)}</td><td class="small">${h(x.desc)}</td><td class="r">${money(x.buyPrice)}</td><td class="r">${money(x.cost)}</td></tr>`).join('') || '<tr><td colspan="5" class="mute small">No receipt lines matched to this item yet.</td></tr>'}</table></div>`;
@@ -1170,7 +1190,8 @@ function pgSettings() {
    <label>Permit markup to customer %<input class="s" value="${h(st.muPermit)}" onchange="setS('muPermit',this.value)"></label></div>
    ${!num(st.countyMarkup.Pinellas) || !num(st.countyMarkup.Hillsborough) ? '<p class="small" style="color:var(--amber)">Pinellas and Hillsborough are still at 0% — set their markups.</p>' : ''}
    <p class="small mute">Permit markup is what you charge the customer on top of the fee. It defaults to 0 (pass-through) in every pricing method, because a 25% margin on a permit looks like padding if a customer compares it to the county receipt.</p></div>
-  <div class="card"><h2 style="margin-top:0">Pricing rules</h2><div class="row">${f('staleDays', 'Flag prices older than (days)', 'class="s"')}${f('avgDays', 'Average covers last (days)', 'class="s"')}${f('region', 'Area for AI price search', 'style="width:320px"')}</div></div>
+  <div class="card"><h2 style="margin-top:0">Pricing rules</h2>
+   <div class="row" style="margin-bottom:10px"><label style="flex-direction:row;align-items:center;gap:6px;color:var(--text)"><input type="checkbox" ${S.settings.aiMarket === false ? '' : 'checked'} onchange="setS('aiMarket',this.checked)"> Show paid AI market checks (≈10–20¢ each). Untick to use only the free store links.</label></div><div class="row">${f('staleDays', 'Flag prices older than (days)', 'class="s"')}${f('avgDays', 'Average covers last (days)', 'class="s"')}${f('region', 'Area for AI price search', 'style="width:320px"')}</div></div>
   <div class="card"><h2 style="margin-top:0">Proposal header</h2><div class="row">${f('company', 'Company', 'style="width:260px"')}${f('licenses', 'Licenses', 'style="width:220px"')}${f('address', 'Address', 'style="width:280px"')}${f('phone', 'Phone')}${f('email', 'Email')}</div>
    <label class="small mute" style="display:block;margin-top:10px">Terms on every proposal<textarea onchange="setS('terms',this.value)">${h(st.terms)}</textarea></label>
    <p class="small mute">Have your attorney review proposal terms before relying on them — Florida residential contracts have required notices (e.g. the Construction Industries Recovery Fund notice over $2,500).</p></div>
