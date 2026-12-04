@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- AGFI Estimator · v11 · Dec 4 2026 -->
+<!-- AGFI Estimator · v12 · Dec 4 2026 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -70,7 +70,7 @@ nav a.on{box-shadow:inset 3px 0 0 var(--green)}
 <script>
 'use strict';
 document.documentElement.dataset.theme = localStorage.getItem('est-theme') || 'slate';
-const VERSION = 'v11 · Dec 4';
+const VERSION = 'v12 · Dec 4';
 const UNITS = ['SF','LF','SY','EA','SQ','HR','GAL','CY','LS'];
 const QTY_FROM = {manual:'Typed in', floor:'Floor SF', ceiling:'Ceiling SF', walls:'Wall SF', perim:'Perimeter LF', floorSY:'Floor SY'};
 const CATS = ['Demo','Framing','Drywall','Paint','Flooring','Tile','Trim/Doors','Cabinets/Counters','Plumbing','Electrical','Roofing','Windows/Shutters','Insulation','Concrete','Exterior','Mold/Water','Misc'];
@@ -178,8 +178,12 @@ async function boot() {
   const cached = localStorage.getItem('est-cache');
   try {
     const server = await api('/api/est-data');
-    if (localStorage.getItem('est-pending') && cached) {
-      S = fill(JSON.parse(cached)); render(); toast('Recovered unsaved changes from this browser — sending them now.'); push();
+    const local = cached ? JSON.parse(cached) : null;
+    if (localStorage.getItem('est-pending') && local) {
+      S = fill(local); render(); toast('Recovered unsaved changes from this browser — sending them now.'); push();
+    } else if (local && Number(local._rev || 0) > Number((server && server._rev) || 0)) {
+      // the server handed back an OLDER copy than this browser already saved — never go backwards
+      S = fill(local); render(); toast('Kept this browser\'s newer copy (the server sent an older one) — re-saving it.'); localStorage.setItem('est-pending', '1'); conflict = false; push();
     } else { S = fill(server); localStorage.setItem('est-cache', JSON.stringify(S)); render(); }
   } catch (e) {
     if (e.message === 'locked') return;
@@ -787,7 +791,9 @@ function pgProposal(id) {
 function pgItems() {
   const qf = norm(S._itemQ || ''), cf = S._itemCat || '';
   const list = S.items.filter(i => (!qf || norm(i.name + ' ' + i.cat + ' ' + (i.sku || '')).includes(qf)) && (!cf || i.cat === cf)).sort((a, b) => (a.cat || '').localeCompare(b.cat || '') || a.name.localeCompare(b.name));
-  $('#page').innerHTML = `<h1>Price list</h1>
+  const unm = skuGroups().length;
+  $('#page').innerHTML = `<h1>Price list <span class="mute" style="font-size:15px;font-weight:400">${S.items.length} items</span></h1>
+  ${unm ? `<div class="card" style="border-color:var(--warnline)">${unm} products from your receipts aren't on the price list yet. <a href="#/skus"><button class="sm">Add them</button></a></div>` : ''}
   <p class="mute small">Every item is priced per <b>bid unit</b> (SF, LF, EA…). If you buy it a different way (a sheet, a box, a gallon), set "bid units per buy unit" and receipt prices convert automatically.</p>
   <div class="row" style="margin-bottom:12px"><button onclick="newItem()">+ New item</button><input placeholder="Search…" value="${h(S._itemQ || '')}" oninput="S._itemQ=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{pgItems();const e=document.querySelector('#page input[placeholder=&quot;Search…&quot;]');e.focus();e.setSelectionRange(99,99)},250)">
   <select onchange="S._itemCat=this.value;pgItems()"><option value="">All categories</option>${CATS.map(c => `<option ${c === cf ? 'selected' : ''}>${c}</option>`).join('')}</select>

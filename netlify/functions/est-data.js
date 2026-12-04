@@ -16,7 +16,8 @@ const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, 
 
 function store() {
   const siteID = process.env.BLOBS_SITE_ID, token = process.env.BLOBS_TOKEN;
-  return siteID && token ? getStore({ name: STORE, siteID, token }) : getStore(STORE);
+  // strong = always read the newest copy (the default can return an older copy for up to ~60 s after a save)
+  return siteID && token ? getStore({ name: STORE, siteID, token, consistency: 'strong' }) : getStore({ name: STORE, consistency: 'strong' });
 }
 function authorised(req) {
   const key = process.env.PORTAL_KEY;
