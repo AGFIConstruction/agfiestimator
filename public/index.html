@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- AGFI Estimator · v12 · Dec 4 2026 -->
+<!-- AGFI Estimator · v13 · Dec 4 2026 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -70,7 +70,7 @@ nav a.on{box-shadow:inset 3px 0 0 var(--green)}
 <script>
 'use strict';
 document.documentElement.dataset.theme = localStorage.getItem('est-theme') || 'slate';
-const VERSION = 'v12 · Dec 4';
+const VERSION = 'v13 · Dec 4';
 const UNITS = ['SF','LF','SY','EA','SQ','HR','GAL','CY','LS'];
 const QTY_FROM = {manual:'Typed in', floor:'Floor SF', ceiling:'Ceiling SF', walls:'Wall SF', perim:'Perimeter LF', floorSY:'Floor SY'};
 const CATS = ['Demo','Framing','Drywall','Paint','Flooring','Tile','Trim/Doors','Cabinets/Counters','Plumbing','Electrical','Roofing','Windows/Shutters','Insulation','Concrete','Exterior','Mold/Water','Misc'];
@@ -645,7 +645,7 @@ function linesTable(b, T, roomId) {
       <td class="r" style="white-space:nowrap"><button class="sm ghost" onclick="moveLine('${b.id}','${l.id}',-1)">↑</button><button class="sm danger" onclick="delLine('${b.id}','${l.id}')">✕</button></td></tr>`;
     const it = item(l.itemId);
     const flag = !l.itemId ? '' : !c.priced ? ' <span class="pill r">no price</span>' : c.stale ? ' <span class="pill a" title="Price older than ' + S.settings.staleDays + ' days">old price</span>' : '';
-    return `<tr><td>${itemBox(l.itemId, 'line', b.id, l.id, 250)}${flag}
+    return `<tr><td>${itemBox(l.itemId, 'line', b.id, l.id, 250)}${flag}${!l.itemId && l.deletedItemName ? `<div class="small" style="color:var(--amber)">was "${h(l.deletedItemName)}" (deleted) — pick a new item</div>` : ''}
       ${it ? `<div class="small mute"><a href="#/item/${it.id}">${h(priceInfo(it).src || 'no price yet')}</a></div>` : ''}
       <input class="small" style="width:240px;margin-top:3px;padding:3px 6px" placeholder="Proposal wording (blank = ${h(it ? (it.propText || 'item name') : 'item name')})" value="${h(l.propText || '')}" onchange="setLine('${b.id}','${l.id}','propText',this.value)"></td>
       <td><select onchange="setLine('${b.id}','${l.id}','qtyFrom',this.value)">${Object.entries(QTY_FROM).filter(([k]) => k === 'manual' || b.rooms.length).map(([k, v]) => `<option value="${k}" ${k === (l.qtyFrom || 'manual') ? 'selected' : ''}>${v}${k !== 'manual' && !room ? ' (all rooms)' : ''}</option>`).join('')}</select></td>
@@ -798,12 +798,14 @@ function pgItems() {
   <div class="row" style="margin-bottom:12px"><button onclick="newItem()">+ New item</button><input placeholder="Search…" value="${h(S._itemQ || '')}" oninput="S._itemQ=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{pgItems();const e=document.querySelector('#page input[placeholder=&quot;Search…&quot;]');e.focus();e.setSelectionRange(99,99)},250)">
   <select onchange="S._itemCat=this.value;pgItems()"><option value="">All categories</option>${CATS.map(c => `<option ${c === cf ? 'selected' : ''}>${c}</option>`).join('')}</select>
   <button class="ghost" onclick="aiAll()">Check AI ranges for items with none</button></div>
-  <div class="card" style="padding:0"><table><tr><th>Item</th><th>Category</th><th>Unit</th><th class="r">Hrs/unit</th><th class="r">Waste</th><th class="r">Cost used</th><th>From</th><th class="r">Last paid</th><th class="r">Quote</th><th class="r">AI range</th><th class="r">Customer $</th></tr>
+  <div class="row" style="margin-bottom:8px"><button class="sm ghost" onclick="document.querySelectorAll('.itck').forEach(c=>c.checked=true);itSel()">Tick all ${list.length} shown</button><button class="sm ghost" onclick="document.querySelectorAll('.itck').forEach(c=>c.checked=false);itSel()">Untick all</button>
+   <button class="sm danger" id="itdel" onclick="askDeleteItems([...document.querySelectorAll('.itck:checked')].map(c=>c.dataset.id))" disabled>Delete ticked</button></div>
+  <div class="card" style="padding:0"><table><tr><th style="width:28px"></th><th>Item</th><th>Category</th><th>Unit</th><th class="r">Hrs/unit</th><th class="r">Waste</th><th class="r">Cost used</th><th>From</th><th class="r">Last paid</th><th class="r">Quote</th><th class="r">AI range</th><th class="r">Customer $</th><th></th></tr>
   ${list.map(i => { const p = priceInfo(i), a = aiPer(i), out = a && p.cost != null && (p.cost < a.low * .8 || p.cost > a.high * 1.2);
-    return `<tr class="click" onclick="location.hash='#/item/${i.id}'"><td>${h(i.name)}</td><td class="mute">${h(i.cat)}</td><td>${h(i.unit)}</td><td class="r">${num(i.hrsPerUnit) || '<span class="pill a">0</span>'}</td><td class="r">${num(i.waste)}%</td>
+    return `<tr class="click" onclick="location.hash='#/item/${i.id}'"><td onclick="event.stopPropagation()"><input type="checkbox" class="itck" data-id="${i.id}" onchange="itSel()"></td><td>${h(i.name)}</td><td class="mute">${h(i.cat)}</td><td>${h(i.unit)}</td><td class="r">${num(i.hrsPerUnit) || '<span class="pill a">0</span>'}</td><td class="r">${num(i.waste)}%</td>
     <td class="r"><b>${p.cost != null ? money(p.cost) : '—'}</b></td><td class="small">${p.cost == null ? '<span class="pill r">no price</span>' : h(p.src) + (p.stale ? ' <span class="pill a">' + (p.age == null ? 'undated' : p.age + 'd old') + '</span>' : '')}</td>
     <td class="r">${p.last ? money(p.last.cost) : '—'}</td><td class="r">${p.quote ? money(p.quote.cost) : '—'}</td>
-    <td class="r ${out ? '' : 'mute'}">${a ? money(a.low) + '–' + money(a.high) + (out ? ' <span class="pill a">check</span>' : '') : '—'}</td><td class="r">${num(i.sellPrice) ? money(num(i.sellPrice)) : '—'}</td></tr>`; }).join('') || '<tr><td colspan="11" class="mute">No items yet. Add them here, or upload receipts and turn their lines into items.</td></tr>'}</table></div>`;
+    <td class="r ${out ? '' : 'mute'}">${a ? money(a.low) + '–' + money(a.high) + (out ? ' <span class="pill a">check</span>' : '') : '—'}</td><td class="r">${num(i.sellPrice) ? money(num(i.sellPrice)) : '—'}</td><td class="r" onclick="event.stopPropagation()"><button class="sm danger" title="Delete" onclick="askDeleteItems(['${i.id}'])">✕</button></td></tr>`; }).join('') || '<tr><td colspan="13" class="mute">No items yet. Add them here, or upload receipts and turn their lines into items.</td></tr>'}</table></div>`;
 }
 function newItem(fromLine) {
   const it = { id: uid('i'), name: 'New item', cat: 'Misc', unit: 'EA', buyUnit: '', perBuyUnit: 1, hrsPerUnit: '', waste: 0, priceSource: 'auto', manualCost: '', quotes: [], propText: '', defaultQtyFrom: 'manual', sku: '' };
@@ -813,8 +815,30 @@ function newItem(fromLine) {
 function setI(id, f, v) { const i = item(id); i[f] = v; if (f === 'manualCost') i.manualDate = today(); save(); const y = scrollY; pgItem(id); scrollTo(0, y); }
 function addQuote(id) { const i = item(id), s = $('#qs').value.trim(), p = num($('#qp').value), d = $('#qd').value || today(); if (!p) return alert('Enter a price.'); (i.quotes = i.quotes || []).push({ id: uid('q'), supplier: s, price: p, date: d, note: $('#qn').value }); save(); pgItem(id); }
 function delQuote(id, qid) { const i = item(id); i.quotes = i.quotes.filter(q => q.id !== qid); save(); pgItem(id); }
-function delItem(id) { const used = S.bids.filter(b => b.lines.some(l => l.itemId === id)).length; if (!confirm(`Delete this item?${used ? ` It is on ${used} bid(s) — those lines will lose their price.` : ''} Receipt lines matched to it become unmatched. No undo.`)) return;
-  S.items = S.items.filter(i => i.id !== id); S.receipts.forEach(r => (r.lines || []).forEach(l => { if (l.itemId === id) l.itemId = ''; })); for (const k in S.matchMemory) if (S.matchMemory[k] === id) delete S.matchMemory[k]; save(); location.hash = '#/items'; }
+function itSel() { const n = document.querySelectorAll('.itck:checked').length, b = $('#itdel'); if (b) { b.disabled = !n; b.textContent = n ? `Delete ${n} ticked` : 'Delete ticked'; } }
+function delItem(id) { askDeleteItems([id]); }
+function askDeleteItems(ids) {
+  ids = ids.filter(item); if (!ids.length) return; const set = new Set(ids);
+  const bids = S.bids.filter(b => b.lines.some(l => set.has(l.itemId)));
+  const openBids = bids.filter(b => ['Draft', 'Sent'].includes(b.status));
+  const lines = S.receipts.reduce((n, r) => n + (r.lines || []).filter(l => set.has(l.itemId)).length, 0);
+  const names = ids.slice(0, 8).map(id => `<li>${h(item(id).name)}</li>`).join('') + (ids.length > 8 ? `<li class="mute">…and ${ids.length - 8} more</li>` : '');
+  modal(`<h2 style="margin-top:0;color:var(--red)">Delete ${ids.length} item${ids.length > 1 ? 's' : ''}?</h2><ul class="small">${names}</ul>
+   ${bids.length ? `<p style="color:var(--amber)"><b>⚠ Used on ${bids.length} bid${bids.length > 1 ? 's' : ''}${openBids.length ? ` (${openBids.length} still open)` : ''}:</b> ${bids.slice(0, 5).map(b => h(b.customer || 'no name')).join(', ')}${bids.length > 5 ? '…' : ''}.<br>Those lines will lose their item and price (they'll show as $0 materials). Sent bids keep the price already in their Drive backup.</p>` : '<p class="small mute">Not used on any bid.</p>'}
+   ${lines ? `<p class="small">${lines} receipt line${lines > 1 ? 's' : ''} are linked to ${ids.length > 1 ? 'these items' : 'this item'} — the price history goes with ${ids.length > 1 ? 'them' : 'it'}. The receipts themselves stay.</p>
+     <label class="row small" style="align-items:center;gap:6px;flex-direction:row;color:var(--text)"><input type="checkbox" id="delskip" checked> Mark those receipt lines "skip", so they don't come back on <i>Match items in bulk</i></label>` : ''}
+   <p class="small" style="color:var(--red)">There's no undo. Your last export (Settings → Backup) is the only way back.</p>
+   <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="ghost" onclick="closeModal()">Cancel</button><button class="danger" style="background:var(--red);color:#fff;border:0" onclick="doDeleteItems(${JSON.stringify(ids).replace(/"/g, '&quot;')})">Delete ${ids.length > 1 ? ids.length + ' items' : 'item'}</button></div>`);
+}
+function doDeleteItems(ids) {
+  const set = new Set(ids), skip = $('#delskip') ? $('#delskip').checked : false;
+  S.bids.forEach(b => b.lines.forEach(l => { if (set.has(l.itemId)) { l.deletedItemName = (item(l.itemId) || {}).name || ''; l.itemId = ''; } }));
+  S.receipts.forEach(r => (r.lines || []).forEach(l => { if (set.has(l.itemId)) { l.itemId = ''; l.auto = false; if (skip) l.skip = true; } }));
+  S.items = S.items.filter(i => !set.has(i.id));
+  for (const k in S.matchMemory) if (set.has(S.matchMemory[k])) delete S.matchMemory[k];
+  closeModal(); save(); toast(`Deleted ${ids.length} item${ids.length > 1 ? 's' : ''}.`);
+  if (route().page === 'item') location.hash = '#/items'; else render();
+}
 function pgItem(id) {
   const i = item(id); if (!i) { $('#page').innerHTML = '<p>Item not found. <a href="#/items">Back</a></p>'; return; }
   const p = priceInfo(i), a = aiPer(i), f = (k, lab, extra = '') => `<label>${lab}<input ${extra} value="${h(i[k] ?? '')}" onchange="setI('${i.id}','${k}',this.value)"></label>`;
