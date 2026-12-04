@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- AGFI Estimator · v8 · Dec 4 2026 -->
+<!-- AGFI Estimator · v9 · Dec 4 2026 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -70,7 +70,7 @@ nav a.on{box-shadow:inset 3px 0 0 var(--green)}
 <script>
 'use strict';
 document.documentElement.dataset.theme = localStorage.getItem('est-theme') || 'slate';
-const VERSION = 'v8 · Dec 4';
+const VERSION = 'v9 · Dec 4';
 const UNITS = ['SF','LF','SY','EA','SQ','HR','GAL','CY','LS'];
 const QTY_FROM = {manual:'Typed in', floor:'Floor SF', ceiling:'Ceiling SF', walls:'Wall SF', perim:'Perimeter LF', floorSY:'Floor SY'};
 const CATS = ['Demo','Framing','Drywall','Paint','Flooring','Tile','Trim/Doors','Cabinets/Counters','Plumbing','Electrical','Roofing','Windows/Shutters','Insulation','Concrete','Exterior','Mold/Water','Misc'];
@@ -125,8 +125,22 @@ async function api(path, opts = {}) {
 }
 function device() { let d = localStorage.getItem('est-device'); if (!d) { d = uid('dev'); localStorage.setItem('est-device', d); } return d; }
 
+let editSeq = 0, saveState = 'saved', saveErr = '';
+function setSaveState(st, err) { saveState = st; saveErr = err || ''; const el = $('#savest'); if (el) el.outerHTML = saveBadge(); }
+function saveBadge() {
+  const t = S && S._savedAt ? new Date(S._savedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
+  const m = { saved: [`✓ Saved${t ? ' ' + t : ''}`, 'var(--green)'], pending: ['● Unsaved changes…', 'var(--amber)'], saving: ['Saving…', 'var(--amber)'], error: ['✕ NOT saved — retrying', 'var(--red)'] }[saveState];
+  return `<div id="savest" class="small" style="padding:4px 10px 12px;color:${m[1]};font-weight:600" title="${h(saveErr)}">${m[0]}</div>`;
+}
+async function saveNow() {
+  clearTimeout(saveTimer); window._lastEdit = 0;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // commits the box you're typing in
+  await new Promise(r => setTimeout(r, 50));
+  const ok = await push();
+  toast(ok ? '✓ Saved to the server' : 'Not saved — ' + (saveErr || 'check your connection'), ok ? 2500 : 6000);
+}
 function save() {
-  window._lastEdit = Date.now();
+  window._lastEdit = Date.now(); editSeq++; setSaveState('pending');
   localStorage.setItem('est-cache', JSON.stringify(S));
   localStorage.setItem('est-pending', '1');
   clearTimeout(saveTimer);
@@ -135,17 +149,19 @@ function save() {
 async function push(attempt = 0) {
   if (conflict) return;
   if (saving) { saveTimer = setTimeout(push, 500); return; }
-  saving = true;
+  saving = true; setSaveState('saving'); const seq = editSeq;
   try {
     const body = Object.assign({}, S, { _baseRev: S._rev || 0, _device: device() });
     const r = await api('/api/est-data', { method: 'POST', body: JSON.stringify(body) });
     S._rev = r.rev; S._savedAt = r.savedAt;
     localStorage.setItem('est-cache', JSON.stringify(S));
-    localStorage.removeItem('est-pending');
-    bar('');
+    if (seq === editSeq) { localStorage.removeItem('est-pending'); setSaveState('saved'); } else setSaveState('pending');  // newer edits are still queued
+    bar(''); return true;
   } catch (e) {
+    setSaveState('error', e.message);
     if (e.status === 409) { conflict = true; bar('err', 'Someone saved newer work from another browser. Your last changes are NOT on the server. <button class="sm" onclick="exportJSON()">Export my copy</button> <button class="sm ghost" onclick="reloadServer()">Load the newer version</button>'); }
     else if (e.message !== 'locked') { bar('err', 'NOT SAVED TO THE SERVER — retrying… (' + h(e.message) + ') <button class="sm" onclick="exportJSON()">Export</button>'); setTimeout(() => push(attempt + 1), Math.min(30000, 2000 * 2 ** attempt)); }
+    return false;
   } finally { saving = false; }
 }
 function bar(kind, html) { const b = $('#bar'); if (!b) return; b.className = 'bar' + (kind ? ' on ' + kind : ''); b.innerHTML = html || ''; }
@@ -287,11 +303,12 @@ function render() {
   const navOn = { bids: 'bids', bid: 'bids', proposal: 'bids', items: 'items', item: 'items', receipts: 'receipts', receipt: 'receipts', skus: 'receipts', settings: 'settings' }[r.page];
   const unmatched = S.receipts.reduce((s, x) => s + (x.lines || []).filter(l => !l.itemId && !l.skip).length, 0);
   const keepBar = $('#bar') ? $('#bar').outerHTML : '<div id="bar" class="bar"></div>';
-  $('#root').innerHTML = `<div class="app"><nav class="noprint"><div class="brand">AGFI Estimator</div><div class="ver">${VERSION}</div>
+  $('#root').innerHTML = `<div class="app"><nav class="noprint"><div class="brand">AGFI Estimator</div><div class="ver">${VERSION}</div>${saveBadge()}
     <a href="#/bids" class="${navOn === 'bids' ? 'on' : ''}">Bids</a>
     <a href="#/items" class="${navOn === 'items' ? 'on' : ''}">Price list</a>
     <a href="#/receipts" class="${navOn === 'receipts' ? 'on' : ''}">Receipts${unmatched ? ` <span class="pill a">${unmatched}</span>` : ''}</a>
-    <a href="#/settings" class="${navOn === 'settings' ? 'on' : ''}">Settings</a></nav>
+    <a href="#/settings" class="${navOn === 'settings' ? 'on' : ''}">Settings</a>
+    <button style="width:100%;margin-top:14px" onclick="saveNow()">Save</button></nav>
     <main>${keepBar}<div id="page"></div></main></div>`;
   (pages[r.page] || pgBids)(r.id);
   if (!num(S.settings.wage) && r.page !== 'settings' && r.page !== 'proposal') $('#page').insertAdjacentHTML('afterbegin', '<div class="card" style="border-color:var(--warnline)">⚠ Crew wage is not set, so labor on every bid is $0. <a href="#/settings">Set it in Settings</a>.</div>');
@@ -958,15 +975,16 @@ function bulkCreate() {
 function bulkSkip() { const gs = tickedGroups(); if (!gs.length) return; gs.forEach(x => x.refs.forEach(([rid, lid]) => { rcpt(rid).lines.find(y => y.id === lid).skip = true; })); save(); pgSkus(); }
 
 // ---------- SETTINGS ----------
-function setS(f, v) { S.settings[f] = v; save(); }
+function setS(f, v) { S.settings[f] = v; save(); const y = scrollY; render(); scrollTo(0, y); toast('Saved'); }
 function pgSettings() {
   const st = S.settings, f = (k, lab, ex = '') => `<label>${lab}<input ${ex} value="${h(st[k] ?? '')}" onchange="setS('${k}',this.value)"></label>`;
   $('#page').innerHTML = `<h1>Settings</h1>
+  <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px"><span class="small mute">Each box saves when you click out of it or press Tab. The status under the logo shows when it's on the server.</span><button onclick="saveNow()">Save settings</button></div>
   <div class="card"><h2 style="margin-top:0">Labor, overhead and margin</h2><div class="row">${f('wage', 'Crew wage $/hour', 'class="n"')}${f('ohPerHr', 'Overhead $ per man-hour', 'class="n"')}${f('marginPct', 'Target margin %', 'class="s"')}${f('taxPct', 'Sales tax on materials %', 'class="s"')}</div>
    <div class="row" style="margin-top:10px"><label>Default pricing method<select onchange="setS('priceMode',this.value)">${Object.entries(PMODES).map(([k, v]) => `<option value="${k}" ${k === (st.priceMode || 'margin') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
    ${f('muMat', 'Materials markup %', 'class="s"')}${f('muLabor', 'Labor markup %', 'class="s"')}${f('muOH', 'Overhead markup %', 'class="s"')}${f('muSub', 'Subs / lump markup %', 'class="s"')}</div>
    <p class="small mute">Markups start at 33.3% each, which equals a 25% margin, so switching methods doesn't change a price until you change them. Markup → margin: 20% → 16.7%, 33.3% → 25%, 50% → 33.3%, 100% → 50%.</p>
-   <p class="small mute">Wage: use the average hourly pay across your crew, plus payroll taxes and workers' comp if you want those counted as labor rather than overhead. Overhead per man-hour: your 2026 figure was $21.67 (≈$520/day ÷ 24 man-hours) — update it from the 2027 portal as the new year's numbers come in. Tax: Pasco and Hernando are not the same rate — confirm with the Florida DOR rate table.</p></div>
+   <div class="row" style="justify-content:flex-end"><button class="sm" onclick="saveNow()">Save</button></div><p class="small mute">Wage: use the average hourly pay across your crew, plus payroll taxes and workers' comp if you want those counted as labor rather than overhead. Overhead per man-hour: your 2026 figure was $21.67 (≈$520/day ÷ 24 man-hours) — update it from the 2027 portal as the new year's numbers come in. Tax: Pasco and Hernando are not the same rate — confirm with the Florida DOR rate table.</p></div>
   <div class="card"><h2 style="margin-top:0">Minimum job &amp; extra charges</h2><div class="row">${f('minJob', 'Minimum job charge $', 'class="n"')}</div>
    <p class="small mute">No bid goes out below this (each bid can change it). Set it to cover at least a half-day for a crew of two — wages, overhead and drive time — plus your profit.</p>
    ${!num(st.minJob) ? '<p class="small" style="color:var(--amber)">Minimum job charge is $0 — set it.</p>' : ''}
@@ -1009,6 +1027,7 @@ async function importJSON(f) { if (!f) return; try { const d = JSON.parse(await 
   if (!confirm(`Replace everything with this export (${d.items.length} items, ${d.receipts.length} receipts, ${d.bids.length} bids)? Current data is replaced.`)) return;
   d._rev = S._rev; S = fill(d); save(); render(); toast('Restored.'); } catch (e) { alert(e.message); } }
 
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox' && !e.target.closest('.modal')) e.target.blur(); });
 boot();
 </script>
 </body>
