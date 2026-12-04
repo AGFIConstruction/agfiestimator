@@ -22,9 +22,9 @@ function plainError(status, txt) {
   if (/web search is not enabled|web_search.*not enabled/i.test(txt)) return 'Web search is turned off for your API account. Turn it on at console.anthropic.com → Settings → Privacy.';
   return null;
 }
-async function callClaude(body) {
+async function callClaude(body, signal) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
+    method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify(body)
   });
@@ -91,61 +91,61 @@ export default async (req) => {
     }
 
     if (b.mode === 'price') {
+      // ONE store group per call, so each call stays well inside Netlify's 60-second limit.
+      // The browser runs the three groups side by side and merges them.
       if (!b.name) return json({ error: 'name required' }, 400);
       const region = b.region || 'Hudson, FL (Pasco and Hernando County)';
       const per = b.buyUnit || b.unit || 'each';
       const sold = b.buyUnit ? `It is bought per ${b.buyUnit}${b.perBuyUnit && +b.perBuyUnit !== 1 ? ` (= ${b.perBuyUnit} ${b.unit})` : ''}.` : '';
-      const prompt = `Find what this construction material costs RIGHT NOW at stores near ${region}:
-"${b.name}"${b.sku ? ` (Home Depot SKU ${b.sku})` : ''} — category: ${b.category || 'n/a'}. ${sold}
-Check, in this order:
-1. Home Depot (homedepot.com) — the same product if possible.
-2. Lowe's (lowes.com) — the same or the closest equivalent (same size, grade and type).
-3. One or two local or trade suppliers that serve Pasco/Hernando County (for example 84 Lumber, a local lumber yard, Sherwin-Williams for paint, Ferguson or Hughes for plumbing, City Electric Supply or Graybar for electrical, Floor & Decor for flooring/tile) — only where that kind of store sells this item.
+      const group = ['homedepot', 'lowes', 'local'].includes(b.store) ? b.store : 'homedepot';
+      const where = {
+        homedepot: `Home Depot (homedepot.com) only.${b.sku ? ` Home Depot store SKU is ${b.sku} — find that exact product.` : ''}`,
+        lowes: `Lowe's (lowes.com) only — the same product, or the closest equivalent (same size, grade and type).`,
+        local: `one or two LOCAL or TRADE suppliers serving Pasco/Hernando County, Florida, that sell this kind of item (for example 84 Lumber or a local lumber yard for lumber, Sherwin-Williams for paint, Ferguson or Hughes for plumbing, City Electric Supply or Graybar for electrical, Floor & Decor for flooring/tile). NOT Home Depot or Lowe's.`
+      }[group];
+      const prompt = `Find the current price of this construction material at ${where}
+Item: "${b.name}" — category: ${b.category || 'n/a'}. ${sold} Area: ${region}.
 RULES — a wrong price is worse than no price:
-- OPEN each product page with the fetch tool and read the price on that page. Do not take prices from search-result snippets, ads, price-comparison sites or other stores' pages.
-- The price must be for ONE ${per}, before tax — not a pallet, a multi-pack or a "per bag when you buy 48" price, and not a coupon/membership/sale-with-conditions price.
-- "same" means the same brand, product line and size. A different brand or formula is "equivalent" — say what differs in "note".
-- Lowe's and some other stores hide the price until a store is chosen ("Get Pricing & Availability"). If the page you opened does not show a price, LEAVE THAT STORE OUT. Never fill a price in from memory or from another listing.
-- For each store, copy the exact price text you saw on the page (e.g. "$10.97") into "evidence".
-Reply at the end with ONLY one JSON object:
-{"per": "${per}", "found": true/false,
- "stores": [{"store": "Home Depot" | "Lowe's" | store name, "product": exact product name you priced, "price": number, "url": "link to the product page",
-             "match": "same" | "equivalent", "evidence": "exact price text seen on that page", "note": "what differs, or e.g. in stock at Port Richey / online only" }],
- "low": lowest price in stores or null, "high": highest price in stores or null,
- "basis": one short sentence on how reliable this is}`;
+- Search, then OPEN the product page with the fetch tool and read the price on that page. Do not use prices from search snippets, ads or comparison sites.
+- The price must be for ONE ${per}, before tax — not a pallet or multi-pack price, and not a coupon/membership price.
+- "same" = same brand, product line and size. Anything else is "equivalent" — say what differs in "note".
+- If the page shows no price (e.g. "Get Pricing & Availability"), return no store. Never fill a price in from memory.
+- Copy the exact price text you saw on the page (e.g. "$10.97") into "evidence".
+- Be quick: at most 2 searches and 2 page opens.
+Reply with ONLY one JSON object:
+{"per": "${per}", "stores": [{"store": "store name", "product": "exact product name", "price": number, "url": "product page link",
+  "match": "same" | "equivalent", "evidence": "price text seen", "note": "" }], "basis": "one short sentence"}`;
       const loc = { type: 'approximate', city: 'Hudson', region: 'Florida', country: 'US', timezone: 'America/New_York' };
-      // search + fetch (so the price is read off the real product page); older versions as a fallback
-      const tryTools = [[{ type: 'web_search_20260209', name: 'web_search', max_uses: 5, user_location: loc }, { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 5 }],
-                        [{ type: 'web_search_20250305', name: 'web_search', max_uses: 5, user_location: loc }, { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 5 }],
-                        [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6, user_location: loc }]];
+      const n = group === 'local' ? 3 : 2;
+      const tryTools = [[{ type: 'web_search_20260209', name: 'web_search', max_uses: n, user_location: loc }, { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: n }],
+                        [{ type: 'web_search_20250305', name: 'web_search', max_uses: n, user_location: loc }, { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: n }],
+                        [{ type: 'web_search_20250305', name: 'web_search', max_uses: n + 1, user_location: loc }]];
+      const started = Date.now(), DEADLINE = 50000;      // stop at 50 s, before Netlify's 60 s cut-off
+      const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), DEADLINE);
       let d = null, lastErr = null;
-      for (const tools of tryTools) {
-        try {
-          let messages = [{ role: 'user', content: prompt }];
-          d = await callClaude({ model: process.env.PRICE_MODEL || 'claude-sonnet-5-5', max_tokens: 5000, messages, tools });
-          // long searches can pause; continue them (up to 4 times)
-          for (let i = 0; i < 4 && d.stop_reason === 'pause_turn'; i++) {
-            messages = [...messages, { role: 'assistant', content: d.content }];
-            d = await callClaude({ model: process.env.PRICE_MODEL || 'claude-sonnet-5-5', max_tokens: 5000, messages, tools });
-          }
-          break;
-        } catch (e) { lastErr = e; d = null; if (e.status !== 400 || e.plain) break; }   // only an unknown-tool 400 tries the next version
-      }
-      if (!d) return json({ error: (lastErr && lastErr.plain) ? lastErr.message : 'Web price search failed: ' + (lastErr && lastErr.message) }, 502);
-      const out = lastJson(d);
-      if (!out) return json({ error: 'No usable price result came back — try again.' }, 422);
-      // keep a store only if it has a real link AND the quoted page text contains that price
+      try {
+        for (const tools of tryTools) {
+          try {
+            let messages = [{ role: 'user', content: prompt }];
+            d = await callClaude({ model: process.env.PRICE_MODEL || 'claude-sonnet-5-5', max_tokens: 3000, messages, tools }, ctrl.signal);
+            for (let i = 0; i < 2 && d.stop_reason === 'pause_turn' && Date.now() - started < DEADLINE - 12000; i++) {
+              messages = [...messages, { role: 'assistant', content: d.content }];
+              d = await callClaude({ model: process.env.PRICE_MODEL || 'claude-sonnet-5-5', max_tokens: 3000, messages, tools }, ctrl.signal);
+            }
+            break;
+          } catch (e) { lastErr = e; d = null; if (e.name === 'AbortError' || e.status !== 400 || e.plain) break; }
+        }
+      } finally { clearTimeout(timer); }
+      if (!d && lastErr && lastErr.name === 'AbortError') return json({ ok: true, group, timedOut: true, range: { stores: [], dropped: [], per } });
+      if (!d) return json({ error: (lastErr && lastErr.plain) ? lastErr.message : 'Price search failed: ' + (lastErr && lastErr.message) }, 502);
+      const out = lastJson(d) || { stores: [] };
       const shows = (ev, p) => { const t = String(ev || '').replace(/,/g, ''); return t.includes(Number(p).toFixed(2)) || (Number.isInteger(+p) && t.includes('$' + p)); };
       out.dropped = [];
       out.stores = (Array.isArray(out.stores) ? out.stores : []).filter(x => {
         const ok = x && Number(x.price) > 0 && /^https?:\/\//.test(String(x.url || '')) && shows(x.evidence, x.price);
         if (!ok && x && x.store) out.dropped.push(x.store); return ok; });
-      const prices = out.stores.map(x => Number(x.price));
-      out.low = prices.length ? Math.min(...prices) : null; out.high = prices.length ? Math.max(...prices) : null;
-      out.found = prices.length > 0;
-      out.sources = out.stores.map(x => ({ name: x.store + ' — ' + (x.product || ''), url: x.url, price: x.price }));
-      out.checkedAt = new Date().toISOString().slice(0, 10);
-      return json({ ok: true, range: out });
+      out.per = out.per || per;
+      return json({ ok: true, group, seconds: Math.round((Date.now() - started) / 1000), range: out });
     }
 
     return json({ error: 'Unknown mode' }, 400);

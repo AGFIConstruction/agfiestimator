@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- AGFI Estimator · v16 · Dec 4 2026 -->
+<!-- AGFI Estimator · v17 · Dec 4 2026 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -70,7 +70,7 @@ nav a.on{box-shadow:inset 3px 0 0 var(--green)}
 <script>
 'use strict';
 document.documentElement.dataset.theme = localStorage.getItem('est-theme') || 'slate';
-const VERSION = 'v16 · Dec 4';
+const VERSION = 'v17 · Dec 4';
 const UNITS = ['SF','LF','SY','EA','SQ','HR','GAL','CY','LS'];
 const QTY_FROM = {manual:'Typed in', floor:'Floor SF', ceiling:'Ceiling SF', walls:'Wall SF', perim:'Perimeter LF', floorSY:'Floor SY'};
 const CATS = ['Demo','Framing','Drywall','Paint','Flooring','Tile','Trim/Doors','Cabinets/Counters','Plumbing','Electrical','Roofing','Windows/Shutters','Insulation','Concrete','Exterior','Mold/Water','Misc'];
@@ -846,14 +846,26 @@ function mkQuote(id, url) { const i = item(id), x = i && i.ai && (i.ai.stores ||
   save(); render(); toast(`Saved ${x.store} ${money(num(x.price))} as a supplier quote.`); }
 async function checkMarket(id, quiet) {
   const i = item(id); if (!i || mkBusy.has(id)) return false; mkBusy.add(id); if (!quiet) render();
-  try { const d = await api('/api/est-ai', { method: 'POST', body: JSON.stringify({ mode: 'price', name: i.name, sku: i.sku, unit: i.unit, buyUnit: i.buyUnit, perBuyUnit: i.perBuyUnit, category: i.cat, region: S.settings.region }) });
-    i.ai = d.range; save(); return true;
-  } catch (e) { if (!quiet) toast('Market check failed: ' + e.message, 7000); return false; }
+  const ask = store => api('/api/est-ai', { method: 'POST', body: JSON.stringify({ mode: 'price', store, name: i.name, sku: i.sku, unit: i.unit, buyUnit: i.buyUnit, perBuyUnit: i.perBuyUnit, category: i.cat, region: S.settings.region }) });
+  const label = { homedepot: 'Home Depot', lowes: "Lowe's", local: 'local stores' };
+  try {
+    const res = await Promise.allSettled(['homedepot', 'lowes', 'local'].map(ask));
+    const ok = res.filter(r => r.status === 'fulfilled').map(r => r.value), bad = res.filter(r => r.status === 'rejected').map(r => r.reason);
+    if (!ok.length) throw bad[0] || new Error('no result');
+    const stores = [], dropped = [], notes = [];
+    ok.forEach(v => { const r = v.range || {}; stores.push(...(r.stores || [])); dropped.push(...(r.dropped || []));
+      if (v.timedOut) notes.push(`${label[v.group]} took too long`); else if (!(r.stores || []).length) notes.push(`${label[v.group]}: no price shown online`); });
+    if (bad.length) notes.push(bad.length + ' search' + (bad.length > 1 ? 'es' : '') + ' failed: ' + bad[0].message);
+    i.ai = { per: (ok[0].range || {}).per || i.buyUnit || i.unit, stores, dropped, found: stores.length > 0, checkedAt: today(),
+      basis: notes.join(' · ') || 'Prices read off each store\'s product page.' ,
+      low: stores.length ? Math.min(...stores.map(x => num(x.price))) : null, high: stores.length ? Math.max(...stores.map(x => num(x.price))) : null };
+    save(); if (!quiet && bad.length && !stores.length) toast('Market check: ' + bad[0].message, 7000); return true;
+  } catch (e) { if (!quiet) toast('Market check failed: ' + e.message, 8000); return false; }
   finally { mkBusy.delete(id); const y = scrollY; if (route().page === 'items' || route().page === 'item') { render(); scrollTo(0, y); } }
 }
 async function checkMarketMany(ids) {
   if (!ids.length) return toast('Nothing to check.');
-  if (!confirm(`Check ${ids.length} item(s) at Home Depot, Lowe's and local stores?\\n\\nAbout 5–15¢ each on your Anthropic account (searches + reading), 20–40 seconds each, 2 at a time. Keep this tab open.`)) return;
+  if (!confirm(`Check ${ids.length} item(s) at Home Depot, Lowe's and local stores?\\n\\nAbout 10–20¢ each on your Anthropic account (3 store searches), 20–50 seconds each, 2 at a time. Keep this tab open.`)) return;
   let ok = 0, n = 0; const q = ids.slice();
   const worker = async () => { while (q.length) { const id = q.shift(); n++; toast(`Checking ${n} of ${ids.length}…`, 60000); if (await checkMarket(id, true)) ok++; } };
   await Promise.all([worker(), worker()]); toast(`Done — ${ok} of ${ids.length} checked.`, 6000); render();
